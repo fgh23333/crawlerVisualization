@@ -13,6 +13,7 @@
                 <div class="info-item">
                     <div class="label">数据同步</div>
                     <div class="text">跨设备同步收藏夹、错题本、标记和学习记录。</div>
+                     <div class="text">⚠️ 本站无需登录、没有云端账号：错题和收藏仅保存在当前浏览器（当前域名）的本地存储中。换浏览器/设备/域名、使用无痕模式、清除站点数据或浏览器自动清理后，数据都会丢失且无法找回。请定期「生成同步码」备份，需要时「导入同步码」恢复。</div>
                     <div class="sync-actions">
                         <el-button type="primary" size="small" @click="showExportDialog">生成同步码</el-button>
                         <el-button type="success" size="small" @click="showImportDialog">导入同步码</el-button>
