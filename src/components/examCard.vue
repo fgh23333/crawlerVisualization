@@ -5,6 +5,7 @@
         </div>
         <div class="right">
             <div class="questionType">
+                <span v-if="showSubject && subjectLabel">{{ subjectLabel }} · </span>
                 <span>{{ questionType }}</span>
                 <span v-if="question.collectedAt" class="collected-tag">收录于 {{ String(question.collectedAt).slice(0, 7) }}</span>
                 <span v-if="question.isHighFreq" class="freq-tag">高频</span>
@@ -50,6 +51,7 @@
 
 <script>
 import { useQuestionStore } from '@/stores/question'
+import { SUBJECT_LABELS } from '@/utils/statsAggregate'
 
 export default {
     setup() { return { store: useQuestionStore() } },
@@ -72,9 +74,17 @@ export default {
         examStatus: {
             type: Boolean,
             default: false
+        },
+        showSubject: {
+            type: Boolean,
+            default: false
         }
     },
     computed: {
+        subjectLabel() {
+            const code = this.question && this.question.abbreviationSubject
+            return code ? (SUBJECT_LABELS[code] || code) : ''
+        },
         questionType() {
             if (this.question.option == '') {
                 return '填空'
@@ -248,19 +258,37 @@ export default {
                 display: flex;
                 justify-content: flex-start;
                 line-height: 24px;
-                margin-bottom: 8px;
+                margin-bottom: 6px;
                 color: #5F89D3;
                 text-align: left;
 
+                // 整行选项卡片作为点击热区，解决平板/触屏「选择位置特别小」问题
                 .option {
                     display: flex;
                     align-items: flex-start;
                     justify-content: flex-start;
                     width: 100%;
                     height: auto;
+                    min-height: 44px;
                     margin-right: 0;
+                    padding: 10px 14px;
+                    border-radius: 10px;
+                    border: 1px solid #ececf4;
+                    background-color: #fafaff;
+                    box-sizing: border-box;
                     white-space: normal;
                     text-align: left;
+                    transition: background-color 0.15s, border-color 0.15s;
+
+                    &:hover {
+                        border-color: #c5bef0;
+                        background-color: #f3f1fd;
+                    }
+
+                    &.is-checked {
+                        border-color: #6C5DD3;
+                        background-color: #efecfb;
+                    }
                 }
 
                 span {
@@ -271,7 +299,9 @@ export default {
                 }
 
                 .el-radio__inner {
-                    border: 1px solid #999;
+                    width: 18px;
+                    height: 18px;
+                    border: 1.5px solid #999;
                 }
 
                 .el-radio__input {
@@ -280,10 +310,10 @@ export default {
                 }
 
                 .el-radio__label {
-                    font-size: 18px;
+                    font-size: 17px;
                     display: block;
                     flex: 1;
-                    padding-left: 8px;
+                    padding-left: 10px;
                     text-align: left;
                     white-space: normal;
                     line-height: 24px;
@@ -294,15 +324,17 @@ export default {
                     margin-top: 3px;
 
                     .el-checkbox__inner {
-                        border: 1px solid #999;
+                        width: 18px;
+                        height: 18px;
+                        border: 1.5px solid #999;
                     }
                 }
 
                 .el-checkbox__label {
-                    font-size: 18px;
+                    font-size: 17px;
                     display: block;
                     flex: 1;
-                    padding-left: 8px;
+                    padding-left: 10px;
                     text-align: left;
                     white-space: normal;
                     line-height: 24px;

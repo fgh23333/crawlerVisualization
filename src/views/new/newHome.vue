@@ -13,6 +13,12 @@
                 </div>
             </router-link>
             <div class="nav" ref="nav">
+                <router-link to="/newHome/exam/all/random" class="all-random-entry"
+                    :class="{ active: $route.path === '/newHome/exam/all/random' }"
+                    @click="isMobile && (isCollapsed = true)">
+                    <el-icon :size="18"><Refresh /></el-icon>
+                    <span>全站随机抽题</span>
+                </router-link>
                 <el-menu class="el-menu-vertical-demo" :unique-opened="true" active-text-color="#8174D6" :router="true" @open="handleMenuToggle" @close="handleMenuToggle">
                     <el-sub-menu v-for="(item, i) in list" :key="i" :index="list[i].src">
                         <template #title>
@@ -26,6 +32,7 @@
                             <el-menu-item class="option" :index="'/newHome/multipleChoice/' + list[i].src">多选题</el-menu-item>
                             <el-menu-item class="option" :index="'/newHome/fillingBlank/' + list[i].src">填空题</el-menu-item>
                             <el-menu-item class="option" :index="'/newHome/exam/' + list[i].src + '/1'">在线练习</el-menu-item>
+                            <el-menu-item class="option" :index="'/newHome/exam/' + list[i].src + '/random'">随机练习</el-menu-item>
                         </el-menu-item-group>
                     </el-sub-menu>
                 </el-menu>
@@ -70,7 +77,7 @@
                 >
                     <template #default>
                         <div class="popover-menu">
-                            <div class="popover-title">其他题库</div>
+                            <div class="popover-title">专业课 / 其他题库</div>
                             <router-link to="/ncre3" class="popover-item" @click="showLibPopover = false">
                                 <el-icon><Monitor /></el-icon>
                                 <span>计算机三级题库</span>
@@ -114,6 +121,12 @@
                                     :class="{ active: currentZoom === g.value }" @click="onPickZoom(g.value)">
                                     {{ g.label }}
                                 </div>
+                            </div>
+                            <div class="popover-title">刷题偏好</div>
+                            <div class="popover-switch-row">
+                                <span>默认展开答案</span>
+                                <el-switch v-model="defaultShowAnswer" size="small" active-color="#6C5DD3"
+                                    @change="onToggleDefaultShowAnswer" />
                             </div>
                         </div>
                     </template>
@@ -185,10 +198,10 @@
 <script>
 import AIDiagnosisModal from '@/components/AIDiagnosisModal.vue'
 import { ElMessage } from 'element-plus'
-import { Monitor, MagicStick, Star, Grid, Cpu, More, InfoFilled, ChatSquare, TrendCharts, MoonNight, Sunny } from '@element-plus/icons-vue'
+import { Monitor, MagicStick, Star, Grid, Cpu, More, InfoFilled, ChatSquare, TrendCharts, MoonNight, Sunny, Refresh } from '@element-plus/icons-vue'
 import { useAiStore } from '@/stores/ai'
 import { isDark, toggleTheme } from '@/utils/theme'
-import { ZOOM_GEARS, getStoredZoom, setZoom } from '@/utils/uiPrefs'
+import { ZOOM_GEARS, getStoredZoom, setZoom, getDefaultShowAnswer, setDefaultShowAnswer } from '@/utils/uiPrefs'
 import grapeIcon from '@/assets/icon/grape.svg'
 import juiceIcon from '@/assets/icon/juice.svg'
 import pearIcon from '@/assets/icon/pear.svg'
@@ -233,6 +246,8 @@ export default {
             // 字号档位：初始态由 index.html 引导脚本 + initZoom 决定，这里只读现值
             zoomGears: ZOOM_GEARS,
             currentZoom: getStoredZoom() ?? 1,
+            // 全局默认展开答案开关
+            defaultShowAnswer: getDefaultShowAnswer(),
         }
     },
     mounted() {
@@ -256,6 +271,10 @@ export default {
         // 字号档位：应用 body zoom 并持久化（utils/uiPrefs）
         onPickZoom(v) {
             this.currentZoom = setZoom(v);
+        },
+        // 全局默认展开答案：落盘并广播给当前列表
+        onToggleDefaultShowAnswer(val) {
+            this.defaultShowAnswer = setDefaultShowAnswer(val);
         },
         toggleSidebar() {
             this.isCollapsed = !this.isCollapsed;
@@ -288,7 +307,7 @@ export default {
     },
     components: {
         AIDiagnosisModal,
-        Monitor, MagicStick, Star, Grid, Cpu, More, InfoFilled, ChatSquare, TrendCharts, MoonNight, Sunny
+        Monitor, MagicStick, Star, Grid, Cpu, More, InfoFilled, ChatSquare, TrendCharts, MoonNight, Sunny, Refresh
     }
 }
 </script>
@@ -352,7 +371,9 @@ export default {
             .zoom-btn {
                 flex: 1;
                 text-align: center;
-                padding: 6px 0;
+                padding: 8px 0;
+                min-height: 36px;
+                box-sizing: border-box;
                 border-radius: 8px;
                 background: #F0F2F5;
                 color: #666;
@@ -371,6 +392,16 @@ export default {
                     color: #fff;
                 }
             }
+        }
+
+        .popover-switch-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 10px 8px;
+            font-size: 13.5px;
+            color: #555;
+            min-height: 36px;
         }
     }
 }
@@ -558,6 +589,32 @@ export default {
             mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
         }
 
+        // 全站随机抽题独立入口（置顶在九科菜单上方）
+        .all-random-entry {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 216px;
+            margin: 4px 23px 10px;
+            padding: 0 18px;
+            height: 46px;
+            box-sizing: border-box;
+            border-radius: 12px;
+            background: #f4f2fd;
+            color: #6C5DD3;
+            font-size: 15px;
+            font-weight: bold;
+            text-decoration: none;
+            transition: all 0.2s;
+
+            &:hover,
+            &.active {
+                background: #6C5DD3;
+                color: #fff;
+                box-shadow: 0 4px 12px rgba(108, 93, 211, 0.28);
+            }
+        }
+
         .el-menu-vertical-demo {
             width: 216px;
             margin: 0px 23px;
@@ -622,8 +679,8 @@ export default {
                 color: #8F95B2;
                 font-weight: 500;
                 margin-left: 10px;
-                height: 40px;
-                line-height: 40px;
+                height: 44px;
+                line-height: 44px;
                 border-radius: 8px;
                 margin-bottom: 4px;
             }

@@ -51,3 +51,26 @@ export function setZoom(value) {
 export function initZoom() {
   return applyZoom(getStoredZoom() ?? 1)
 }
+
+export const DEFAULT_SHOW_ANSWER_KEY = 'defaultShowAnswer'
+
+/** 读取「默认展开答案」全局开关（兼容历史 JSON 布尔值字符串） */
+export function getDefaultShowAnswer() {
+  try {
+    return JSON.parse(localStorage.getItem(DEFAULT_SHOW_ANSWER_KEY) || 'false') === true
+  } catch (e) {
+    return false
+  }
+}
+
+/** 写入「默认展开答案」全局开关并广播变更事件供当前题库列表即时同步 */
+export function setDefaultShowAnswer(val) {
+  const next = Boolean(val)
+  try {
+    localStorage.setItem(DEFAULT_SHOW_ANSWER_KEY, JSON.stringify(next))
+  } catch (e) { /* 隐私模式等存不进时静默 */ }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('qb:default-show-answer-change', { detail: next }))
+  }
+  return next
+}

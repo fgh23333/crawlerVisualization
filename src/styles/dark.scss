@@ -125,6 +125,18 @@ html.dark {
       color: #C7C9D4;
     }
 
+    // 全站随机抽题置顶入口
+    .nav .all-random-entry {
+      background: #232433;
+      color: #A78BFA;
+
+      &:hover,
+      &.active {
+        background: #6C5DD3;
+        color: #fff;
+      }
+    }
+
     // 侧栏科目菜单：芯片底/悬停/选中态的浅色全部换暗色
     //（原选中态带 !important，这里需同级 !important 压制）
     .el-menu-vertical-demo {
@@ -223,6 +235,25 @@ html.dark {
       background: rgba(255, 59, 59, 0.12);
     }
   }
+
+  // 练习模式单选/多选整行选项卡片
+  .typeCover .practice-area {
+    .el-radio,
+    .el-checkbox {
+      background-color: #232433;
+      border-color: #303145;
+
+      &:hover {
+        border-color: #6C5DD3;
+        background-color: #2A2B3E;
+      }
+
+      &.is-checked {
+        border-color: #A78BFA;
+        background-color: #2C2D44;
+      }
+    }
+  }
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -252,6 +283,21 @@ html.dark {
       -1px 0px 8px 0px rgba(0, 0, 0, 0.35),
       1px 0px 8px 0px rgba(0, 0, 0, 0.35),
       0px 1px 8px 0px rgba(0, 0, 0, 0.35);
+
+    .right .questionAnswer .answer .option {
+      background-color: #232433;
+      border-color: #303145;
+
+      &:hover {
+        border-color: #6C5DD3;
+        background-color: #2A2B3E;
+      }
+
+      &.is-checked {
+        border-color: #A78BFA;
+        background-color: #2C2D44;
+      }
+    }
   }
 
   #examRecord {
@@ -338,15 +384,83 @@ html.dark {
     .global-bar {
       background: #2A2B3E;
     }
+
+    .stats-card .bar-list .bar-row {
+      .bar-label {
+        color: #C7C9D4;
+      }
+
+      .bar-value {
+        color: #9A9CB0;
+      }
+    }
+
+    .rank-list .rank-row {
+      border-bottom-color: #2A2B3C;
+
+      .rank-no {
+        background: #232433;
+        color: #9A9CB0;
+
+        &.top {
+          background: #6C5DD3;
+          color: #fff;
+        }
+      }
+
+      .rank-main .rank-stem {
+        color: #C7C9D4;
+
+        &.unknown {
+          color: #7A7C8C;
+        }
+      }
+    }
+
+    .stats-card .stem-missing-hint {
+      background: rgba(108, 93, 211, 0.16);
+      color: #C5B8FF;
+    }
   }
 
   #aboutUs .info-card {
     background-color: #1B1C28;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 
-    .contact-email {
-      color: #C7C9D4;
-      background: #232433;
+    .logo-section {
+      .app-name {
+        color: #E2E4EC;
+      }
+
+      .app-desc {
+        color: #9A9CB0;
+      }
+    }
+
+    .content-section .info-item {
+      .label {
+        color: #A78BFA;
+      }
+
+      .text {
+        color: #C7C9D4;
+      }
+
+      // 须匹配 scoped 组件的选择器层级以压过 data-v 属性权重
+      .text.contact-email {
+        color: #E2E4EC;
+        background: #232433;
+        border-color: #303145;
+      }
+
+      .probe-line {
+        color: #9A9CB0;
+      }
+    }
+
+    .footer {
+      border-top-color: #2A2B3C;
+      color: #7A7C8C;
     }
   }
 
@@ -494,6 +608,35 @@ html.dark {
           color: #fff;
         }
       }
+
+      .popover-switch-row {
+        color: #C7C9D4;
+      }
+    }
+  }
+
+  // 首页快速入口卡片
+  .home-quick-card {
+    background: #1B1C28;
+    border-color: #2A2B3C;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+
+    &.primary {
+      background: linear-gradient(135deg, #23223A 0%, #2A2748 100%);
+      border-color: #463E7A;
+    }
+
+    .hq-badge {
+      background: rgba(167, 139, 250, 0.16);
+      color: #A78BFA;
+    }
+
+    .hq-title {
+      color: #E2E4EC;
+    }
+
+    .hq-desc {
+      color: #9A9CB0;
     }
   }
 }

@@ -6,6 +6,9 @@ import {
   applyZoom,
   setZoom,
   initZoom,
+  DEFAULT_SHOW_ANSWER_KEY,
+  getDefaultShowAnswer,
+  setDefaultShowAnswer,
 } from '../src/utils/uiPrefs'
 
 // 字号档位：body 级 CSS zoom + qb_zoom 持久化；未设置 = 标准 1
@@ -64,5 +67,28 @@ describe('applyZoom / setZoom / initZoom', () => {
     localStorage.setItem(ZOOM_KEY, '1.15')
     expect(initZoom()).toBe(1.15)
     expect(document.body.style.zoom).toBe('1.15')
+  })
+})
+
+describe('defaultShowAnswer 全局开关', () => {
+  it('默认关闭，非法值安全回退 false', () => {
+    expect(getDefaultShowAnswer()).toBe(false)
+    localStorage.setItem(DEFAULT_SHOW_ANSWER_KEY, '{broken')
+    expect(getDefaultShowAnswer()).toBe(false)
+  })
+
+  it('setDefaultShowAnswer 持久化并派发同步事件', () => {
+    const seen = []
+    const handler = (e) => seen.push(e.detail)
+    window.addEventListener('qb:default-show-answer-change', handler)
+    try {
+      expect(setDefaultShowAnswer(true)).toBe(true)
+      expect(getDefaultShowAnswer()).toBe(true)
+      expect(setDefaultShowAnswer(false)).toBe(false)
+      expect(getDefaultShowAnswer()).toBe(false)
+      expect(seen).toEqual([true, false])
+    } finally {
+      window.removeEventListener('qb:default-show-answer-change', handler)
+    }
   })
 })

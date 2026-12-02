@@ -280,7 +280,7 @@ export function examTrend(examHistory, { lesson } = {}) {
     ts: h.ts,
     date: h.date || formatShanghaiTime(h.ts),
     lesson: h.lesson,
-    label: SUBJECT_LABELS[h.lesson] || h.lesson,
+    label: h.lesson === 'all' ? '全站随机' : (SUBJECT_LABELS[h.lesson] || h.lesson),
     paperId: h.paperId,
     score: h.score,
     total: h.total,

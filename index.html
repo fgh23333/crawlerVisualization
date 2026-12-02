@@ -10,10 +10,10 @@
        过期后需到 https://developer.chrome.com/origin-trials 重新签发替换。 -->
   <meta http-equiv="origin-trial" content="Av6lXIJnbJqCn7+e/6Nvs53fi68t5brJUQTZH0C51P69o2w7/Jy3ulScmM4kDDrxE7G5TAT6vgzw2MVUm+F9RQcAAABreyJvcmlnaW4iOiJodHRwczovLzYzNTI2MjE0MC54eXo6NDQzIiwiZmVhdHVyZSI6IkFJUHJvbXB0QVBJUGFyYW1zIiwiZXhwaXJ5IjoxODAwMzE2ODAwLCJpc1N1YmRvbWFpbiI6dHJ1ZX0=">
   <script>
-    // 根据屏幕宽度动态调整视口缩放，适配不同设备
+    // 根据屏幕宽度动态调整视口缩放，平板及以上保持 1.0 避免字体和按钮被等比缩小
     (function() {
       var w = screen.width;
-      var s = w < 600 ? 0.5 : w < 1024 ? 0.85 : 1.0;
+      var s = w < 600 ? 0.5 : 1.0;
       document.querySelector('meta[name=viewport]').content =
         'width=device-width,initial-scale=' + s + ',maximum-scale=3.0,user-scalable=yes';
       // 恢复用户自定义字体大小

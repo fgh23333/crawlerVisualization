@@ -56,7 +56,7 @@
                     <!-- 逐点标记：原生 title 作悬停提示（SVG 内最稳） -->
                     <circle v-for="(c, i) in trendGeom.coords" :key="'p' + i" :cx="c.cx" :cy="c.cy" r="4" fill="#6C5DD3"
                         stroke="#fff" stroke-width="1.5">
-                        <title>{{ c.p.date }} · {{ c.p.label }}{{ paperLabel(c.p.paperId) }} · {{ c.p.score }}/{{ c.p.total }}（{{ c.p.rate }}%）</title>
+                        <title>{{ c.p.date }} · {{ c.p.label }}{{ paperLabel(c.p.paperId, c.p.lesson) }} · {{ c.p.score }}/{{ c.p.total }}（{{ c.p.rate }}%）</title>
                     </circle>
                     <!-- 稀疏横轴日期标签 -->
                     <text v-for="(xl, i) in trendGeom.xlabels" :key="'x' + i" :x="xl.x" :y="trendGeom.H - 10"
@@ -180,6 +180,10 @@
                 </el-select>
             </div>
             <div v-loading="globalLoading">
+                <div v-if="missingGlobalStemCount > 0" class="stem-missing-hint">
+                    <span>为保护隐私，全站仅汇总匿名题目 ID；当前有 {{ missingGlobalStemCount }} 题本机尚未缓存题干，补全后即可匹配显示。</span>
+                    <el-button size="small" type="primary" plain :loading="onlineLoading" @click="enrichOnline">一键联网补全题干</el-button>
+                </div>
                 <div v-if="globalRows.length" class="rank-list">
                     <div v-for="(row, i) in globalRows" :key="row.qid" class="rank-row">
                         <span class="rank-no" :class="{ top: i < 3 }">{{ i + 1 }}</span>
@@ -250,6 +254,9 @@ export default {
   computed: {
     hasRecords() {
       return Object.keys(this.store.userRecords || {}).length > 0
+    },
+    missingGlobalStemCount() {
+      return this.globalRows.filter(r => !r.stem).length
     },
     subjectOptions() {
       return [
@@ -349,8 +356,16 @@ export default {
     pct(acc) {
       return (acc === null || acc === undefined) ? '0%' : Math.min(100, Math.max(0, acc * 100)).toFixed(1) + '%'
     },
-    paperLabel(paperId) {
+    paperLabel(paperId, lesson) {
+      if (lesson === 'all') return ''
       return paperId === 'random' ? '随机卷' : ' 试卷 ' + paperId
+    },
+    refreshGlobalStems() {
+      if (!this.globalRows.length) return
+      this.globalRows = this.globalRows.map(row => {
+        const meta = this.metaOf(row.qid)
+        return meta && meta.stem ? { ...row, stem: meta.stem } : row
+      })
     },
     // 版本热更新清过 qb_ 缓存时的兜底：按科拉总题库（同时重建缓存），再重建索引
     async enrichOnline() {
@@ -365,6 +380,7 @@ export default {
         }
         this.indexedCount = this._metaIndex.size
         this.recompute()
+        this.refreshGlobalStems()
         ElMessage.success('九科题库元数据已补全')
       } catch (e) {
         ElMessage.error('补全失败：' + (e?.message || '网络异常'))
@@ -569,6 +585,21 @@ export default {
       margin-top: 12px;
       font-size: 12px;
       color: #b0b0bc;
+    }
+
+    .stem-missing-hint {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      border-radius: 10px;
+      background: #f4f2fd;
+      color: #5b4fd6;
+      font-size: 13px;
+      line-height: 1.5;
     }
   }
 

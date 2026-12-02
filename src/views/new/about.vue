@@ -51,13 +51,14 @@
 
                 <div class="info-item">
                     <div class="label">关于项目</div>
-                    <div class="text">本项目致力于为广大学生提供一个便捷、高效的思政课刷题平台，涵盖马原、思政、毛概、习概等九个科目。</div>
+                    <div class="text">本项目致力于为广大学生提供一个便捷、高效的刷题平台，涵盖马原、思政、毛概、习概等九个思政科目，并内置计算机三级与计算机组成原理题库；支持全站随机抽题、模拟考试、错题复习与端侧 AI 辅助。</div>
                 </div>
 
                 <div class="info-item">
                     <div class="label">联系我们</div>
                     <div class="text contact-email">
-                        <el-icon class="el-icon-message"><Message /></el-icon> info@635262140.xyz
+                        <el-icon class="el-icon-message"><Message /></el-icon>
+                        <span>info@635262140.xyz</span>
                     </div>
                 </div>
             </div>
@@ -323,9 +324,12 @@ export default {
                         font-weight: 500;
                         font-family: monospace;
                         background: #f5f5f5;
-                        padding: 6px 10px;
+                        border: 1px solid #eaeaf2;
+                        padding: 6px 12px;
                         border-radius: 8px;
-                        display: inline-block;
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 6px;
                     }
                 }
 

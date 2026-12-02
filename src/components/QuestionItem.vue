@@ -266,7 +266,7 @@ onBeforeUnmount(() => { if (_aiParseTimer) clearTimeout(_aiParseTimer) })
       width: 94%;
 
       .markAndLike {
-        height: 32px;
+        min-height: 34px;
         position: absolute;
         top: 0px;
         right: 0px;
@@ -277,14 +277,14 @@ onBeforeUnmount(() => { if (_aiParseTimer) clearTimeout(_aiParseTimer) })
         .fav-btn {
           display: inline-flex;
           align-items: center;
-          gap: 4px;
-          height: 28px;
-          padding: 0 10px;
-          border-radius: 14px;
+          gap: 5px;
+          height: 34px;
+          padding: 0 12px;
+          border-radius: 17px;
           border: 1px solid #6C5DD3;
           background-color: #fff;
           color: #6C5DD3;
-          font-size: 13px;
+          font-size: 13.5px;
           font-weight: 600;
           cursor: pointer;
           transition: all 0.2s ease;
@@ -529,17 +529,20 @@ onBeforeUnmount(() => { if (_aiParseTimer) clearTimeout(_aiParseTimer) })
 
       .questionAnswer {
         letter-spacing: 1px;
-        height: 30px;
-        line-height: 30px;
+        min-height: 36px;
+        line-height: 32px;
         margin-top: 18px;
         display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px 6px;
         justify-content: flex-start;
         margin-bottom: 10px;
 
         .colorBefore {
           background-color: #6C5DD3;
           width: 8px;
-          height: 30px;
+          height: 28px;
           display: inline-block;
           border-radius: 4px;
           margin-right: 4px;
@@ -548,33 +551,49 @@ onBeforeUnmount(() => { if (_aiParseTimer) clearTimeout(_aiParseTimer) })
         .correctAnswer {
           color: #707070;
           display: inline-block;
-          height: 30px;
           line-height: 30px;
           font-size: 18px;
         }
 
         .false {
           color: #FF3B3B;
-          display: inline-block;
-          height: 30px;
+          display: inline-flex;
+          align-items: center;
+          min-height: 34px;
+          padding: 0 10px;
           line-height: 30px;
           font-size: 18px;
+          cursor: pointer;
         }
 
         .true {
           color: #0BDE00;
-          display: inline-block;
-          height: 30px;
+          display: inline-flex;
+          align-items: center;
+          min-height: 34px;
+          padding: 0 10px;
           line-height: 30px;
           font-size: 18px;
+          cursor: pointer;
         }
 
         .answer {
-          display: inline-block;
-          height: 30px;
-          line-height: 30px;
-          font-size: 18px;
+          display: inline-flex;
+          align-items: center;
+          min-height: 34px;
+          padding: 2px 12px;
+          border-radius: 8px;
+          background: rgba(95, 137, 211, 0.1);
+          line-height: 28px;
+          font-size: 17px;
           color: #5F89D3;
+          cursor: pointer;
+          user-select: none;
+          transition: background-color 0.15s;
+
+          &:hover {
+            background: rgba(95, 137, 211, 0.18);
+          }
         }
       }
     }
@@ -584,43 +603,70 @@ onBeforeUnmount(() => { if (_aiParseTimer) clearTimeout(_aiParseTimer) })
     margin: 12px 0;
 
     // 选项单列换行：EP 的 group 默认 inline-flex 会把选项横排挤乱（长选项错位），
-    // 统一竖排，gap 接管行距
+    // 统一竖排，整行选项卡片作为点击热区（解决平板/触屏「选择位置特别小」）
     .el-radio-group,
     .el-checkbox-group {
       display: flex;
       flex-direction: column;
       align-items: stretch;
-      gap: 14px;
+      gap: 10px;
+    }
+
+    .el-radio,
+    .el-checkbox {
+      display: flex;
+      align-items: flex-start;
+      width: 100%;
+      height: auto;
+      min-height: 44px;
+      margin-right: 0;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid #ececf4;
+      background-color: #fafaff;
+      box-sizing: border-box;
+      white-space: normal;
+      transition: background-color 0.15s, border-color 0.15s;
+
+      &:hover {
+        border-color: #c5bef0;
+        background-color: #f3f1fd;
+      }
+
+      &.is-checked {
+        border-color: #6C5DD3;
+        background-color: #efecfb;
+      }
+    }
+
+    .el-radio__inner,
+    .el-checkbox__inner {
+      width: 18px;
+      height: 18px;
+    }
+
+    .el-radio__input,
+    .el-checkbox__input {
+      flex: 0 0 auto;
+      margin-top: 3px;
+    }
+
+    .el-radio__label,
+    .el-checkbox__label {
+      display: block;
+      flex: 1;
+      padding-left: 10px;
+      white-space: normal;
+      line-height: 24px;
+      font-size: 16px;
+      text-align: left;
+      word-break: break-word;
     }
 
     .practice-option {
       line-height: 28px;
       font-size: 16px;
       text-align: left;
-
-      .el-radio,
-      .el-checkbox {
-        display: flex;
-        align-items: flex-start;
-        height: auto;
-        white-space: normal;
-      }
-
-      .el-radio__input,
-      .el-checkbox__input {
-        flex: 0 0 auto;
-        margin-top: 4px;
-      }
-
-      .el-radio__label,
-      .el-checkbox__label {
-        display: block;
-        flex: 1;
-        white-space: normal;
-        line-height: 24px;
-        text-align: left;
-        word-break: break-word;
-      }
     }
 
     .fill-practice-row {
@@ -634,7 +680,19 @@ onBeforeUnmount(() => { if (_aiParseTimer) clearTimeout(_aiParseTimer) })
     }
 
     .multi-submit {
-      margin-top: 8px;
+      margin-top: 10px;
+      min-height: 36px;
+      padding: 0 18px;
+    }
+  }
+
+  // 平板及窄屏：操作按钮流式排列，避免绝对定位与题型标签/徽标重叠
+  @media (max-width: 1024px) {
+    .questionTypeCover .right .markAndLike {
+      position: static;
+      height: auto;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
     }
   }
 

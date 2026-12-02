@@ -111,6 +111,29 @@ describe('quizGenerator 权重随机抽题', () => {
     const quiz = await generateQuiz('NoSuch', { single: 5 })
     expect(quiz).toEqual([])
   })
+
+  it('全站随机抽题（all）：合并多科并按 id 去重，缺科不影响抽题', async () => {
+    // 复用上方 fetchMock，增加 CMH 两题（含与 Marx 同 id 的重复题）
+    const cmhPool = [
+      makeQ('singleChoice_0', 1000), // 与 Marx 同 id，应去重
+      { id: 'cmh_only_1', questionStem: '近代史独有', option: ['A', 'B', 'C', 'D'], answer: 'B', appearCount: 10 },
+    ]
+    const prev = fetchMock.getMockImplementation()
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input).includes('/rewrite/CMH_singleChoice.json')) {
+        return { ok: true, json: async () => cmhPool }
+      }
+      return prev(input)
+    })
+    try {
+      const quiz = await generateQuiz('all', { single: 100, multiple: 0, blank: 0, trueFalse: 0 }, { weighted: false })
+      expect(quiz).toHaveLength(N + 1)
+      expect(quiz.some(q => q.id === 'cmh_only_1' && q.abbreviationSubject === 'CMH')).toBe(true)
+      expect(new Set(quiz.map(q => q.id)).size).toBe(N + 1)
+    } finally {
+      fetchMock.mockImplementation(prev)
+    }
+  })
 })
 
 // 个性化权重：userRecords 透传后掌握度乘子叠加在 appearCount 基础权重上

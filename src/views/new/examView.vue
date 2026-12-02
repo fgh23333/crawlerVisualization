@@ -8,9 +8,12 @@
             </template>
             <template v-slot:middle>
                 <div class="paperTitle">
-                    <span>{{ lesson }} - </span>
-                    <span v-if="value !== 'random'">试卷 {{ seq }}</span>
-                    <span v-else>随机练习</span>
+                    <span>{{ lesson }}</span>
+                    <template v-if="!isAllRandom">
+                        <span> - </span>
+                        <span v-if="value !== 'random'">试卷 {{ seq }}</span>
+                        <span v-else>随机练习</span>
+                    </template>
                 </div>
             </template>
             <template v-slot:right>
@@ -20,11 +23,15 @@
                     <el-switch v-if="value === 'random'" v-model="weighted" @change="onWeightedChange"
                         active-text="高频加权" inactive-text="均匀" active-color="#E8821E">
                     </el-switch>
+                    <el-button v-if="value === 'random'" size="small" plain type="primary"
+                        class="refresh-random-btn" :loading="refreshingRandom" @click="refreshRandomQuiz">
+                        换一批
+                    </el-button>
                     <div class="exam-timer" :class="{ 'timer-warning': timerSeconds >= 1800 }">
                         <el-icon><Timer /></el-icon>
                         <span>{{ formattedTime }}</span>
                     </div>
-                    <el-select v-model="value" :placeholder="paper" style="width: 120px;">
+                    <el-select v-if="!isAllRandom" v-model="value" :placeholder="paper" style="width: 120px;" :teleported="false">
                         <el-option v-for="item in paperOptions" :key="item.value" :label="item.label"
                             :value="item.value">
                         </el-option>
@@ -32,15 +39,15 @@
                 </div>
             </template>
         </topBar>
-        <el-row v-if="questionList.length > 0">
-            <el-col :span="18">
+        <el-row v-if="questionList.length > 0" class="exam-body">
+            <el-col :xs="24" :sm="24" :md="17" :lg="18">
                 <div class="grid-content">
                     <examCard v-for="(item, i) in questionList" :question="item" :key="item.id" :seq="i"
-                        :examStatus="examStatus">
+                        :examStatus="examStatus" :showSubject="isAllRandom">
                     </examCard>
                 </div>
             </el-col>
-            <el-col :span="6">
+            <el-col :xs="24" :sm="24" :md="7" :lg="6">
                 <div class="grid-content examRecord">
                     <examRecord @examStatus="disableOpts" :autoSave="autoSave" :durationSeconds="timerSeconds"
                         :key="$route.fullPath"></examRecord>
@@ -131,6 +138,7 @@ export default {
             autoSave: true,
             // 随机练习加权开关：默认按官方抽题权重加权（高频题更易出现），可切均匀
             weighted: localStorage.getItem('qb_weighted_quiz') !== '0',
+            refreshingRandom: false,
             timerSeconds: 0,
             timerInterval: null
         }
@@ -143,6 +151,9 @@ export default {
         Timer
     },
     computed: {
+        isAllRandom() {
+            return this.$route.params.lesson === 'all';
+        },
         formattedTime() {
             const h = Math.floor(this.timerSeconds / 3600);
             const m = Math.floor((this.timerSeconds % 3600) / 60);
@@ -229,6 +240,27 @@ export default {
         onWeightedChange(val) {
             localStorage.setItem('qb_weighted_quiz', val ? '1' : '0');
         },
+        // 随机练习一键换一批：未提交且已有作答时二次确认，防止误清
+        async refreshRandomQuiz() {
+            if (!this.examStatus && countAnswered(this.store.answerList) > 0) {
+                try {
+                    await ElMessageBox.confirm('当前已有未提交作答，确定重新抽题吗？', '换一批', {
+                        confirmButtonText: '重新抽题',
+                        cancelButtonText: '取消',
+                        type: 'warning'
+                    });
+                } catch {
+                    return;
+                }
+            }
+            clearExamSnapshot();
+            this.refreshingRandom = true;
+            try {
+                await this.initExam(this.$route, { skipSnapshot: true });
+            } finally {
+                this.refreshingRandom = false;
+            }
+        },
         async confirmRestore(snap) {
             try {
                 await ElMessageBox.confirm(
@@ -257,9 +289,9 @@ export default {
             if (this.examStatus || !this._snapMeta) return
             this.store.saveExamProgress(this._snapMeta.kind, this._snapMeta.lesson, this._snapMeta.paperId, this.timerSeconds)
         },
-        async initExam(route) {
+        async initExam(route, { skipSnapshot = false } = {}) {
             // 离开上一张卷（切卷 / 重进）前，先把其作答进度落盘
-            this.flushSnapshot()
+            if (!skipSnapshot) this.flushSnapshot()
 
             // Reset all exam state
             this.store.answerList = [];
@@ -275,40 +307,40 @@ export default {
             this.startTimer();
 
             const lesson = route.params.lesson;
-            const id = route.params.id;
+            const id = lesson === 'all' ? 'random' : route.params.id;
 
             // Sync value with route
             if (id === 'random') {
                 this.value = 'random';
-                this.paper = '随机练习';
+                this.paper = lesson === 'all' ? '全站随机' : '随机练习';
             } else {
                 this.value = parseInt(id);
                 this.paper = '试卷' + id;
             }
 
-            this.lesson = this.abbreviationSubjectList[lesson];
+            this.lesson = lesson === 'all' ? '全站随机抽题' : (this.abbreviationSubjectList[lesson] || lesson);
             this.seq = id;
             // 快照元数据随卷固定：切卷/离开时路由参数已变，落盘须用本卷的
             this._snapMeta = { kind: 'sizheng', lesson, paperId: String(id) };
 
             // Initialize paper options if not set or subject changed
-            // Actually, best to rebuild to be safe
             this.paperOptions = [];
-            for (let i = 0; i < this.subjectList[lesson].num; i++) {
-                let temp = {
-                    value: i + 1,
-                    label: '试卷' + (i + 1)
+            const subjectMeta = this.subjectList[lesson];
+            if (subjectMeta) {
+                for (let i = 0; i < subjectMeta.num; i++) {
+                    this.paperOptions.push({
+                        value: i + 1,
+                        label: '试卷' + (i + 1)
+                    });
                 }
-                this.paperOptions.push(temp)
             }
-            const rest = {
+            this.paperOptions.push({
                 value: 'random',
-                label: '随机练习'
-            }
-            this.paperOptions.push(rest)
+                label: lesson === 'all' ? '全站随机' : '随机练习'
+            });
 
             // 未提交作答恢复：同一张卷有快照且已有作答 → 询问是否续答
-            const snap = loadExamSnapshot()
+            const snap = skipSnapshot ? null : loadExamSnapshot()
             if (snap && matchesSnapshot(snap, { kind: 'sizheng', lesson, paperId: id }) && countAnswered(snap.answerList) > 0) {
                 if (await this.confirmRestore(snap)) {
                     this.store.restoreExamProgress(snap)
@@ -323,7 +355,7 @@ export default {
             // Load questions
             if (this.questionList.length === 0) {
                 if (id === 'random') {
-                    await this.getQuiz(this.newSubject.some(element => element == lesson), lesson)
+                    await this.getQuiz(lesson === 'all' || this.newSubject.some(element => element == lesson), lesson)
                 } else {
                     await this.getQuestion(lesson, id)
                 }
@@ -373,6 +405,19 @@ export default {
         text-align: left;
         font-size: 32px;
         margin: 0 50px;
+        display: inline-flex;
+        align-items: center;
+
+        .el-icon {
+            cursor: pointer;
+            padding: 6px;
+            border-radius: 50%;
+            transition: background 0.15s;
+
+            &:hover {
+                background: rgba(108, 93, 211, 0.1);
+            }
+        }
 
         .el-icon-arrow-left {
             border: 3px solid #333;
@@ -381,8 +426,9 @@ export default {
     }
 
     .examRecord {
-        position: fixed;
-        width: calc(20% - 20px);
+        position: sticky;
+        top: 16px;
+        margin-right: 12px;
     }
 
     .loading-placeholder {
@@ -393,10 +439,17 @@ export default {
         display: flex;
         align-items: center;
         justify-content: flex-end;
-        padding-right: 20px;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+        padding: 8px 20px 8px 0;
+        line-height: normal;
 
         .el-switch {
-            margin-right: 15px;
+            margin-right: 0;
+        }
+
+        .refresh-random-btn {
+            min-height: 32px;
         }
 
         .exam-timer {
@@ -406,7 +459,6 @@ export default {
             border-radius: 20px;
             font-size: 16px;
             font-weight: 600;
-            margin-right: 15px;
             display: flex;
             align-items: center;
             gap: 6px;
@@ -420,6 +472,37 @@ export default {
                 background: #fff3f0;
                 color: #FF3B3B;
             }
+        }
+    }
+
+    // 顶栏随控件换行自适应，平板/窄屏不被 60px 固定行高裁切
+    #topBar .grid-content {
+        height: auto;
+        min-height: 60px;
+    }
+}
+
+@media (max-width: 991px) {
+    #examView {
+        margin-right: 0;
+
+        .goBack {
+            margin: 0 12px 0 48px; // 避让移动端左上角悬浮汉堡按钮
+            font-size: 26px;
+        }
+
+        #topBar .el-row {
+            row-gap: 4px;
+        }
+
+        .examRecord {
+            position: static;
+            margin: 0 20px 24px;
+        }
+
+        #examRecord {
+            height: auto;
+            max-height: none;
         }
     }
 }
