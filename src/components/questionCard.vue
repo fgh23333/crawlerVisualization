@@ -37,8 +37,8 @@
             <el-option v-for="opt in answerOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
           </el-select>
           <!--          一键显示/隐藏答案开关-->
-          <el-switch v-model="showAllAnswers" active-text="答案" inactive-text="" active-color="#6C5DD3"
-            class="practice-switch" v-if="!practiceMode">
+          <el-switch v-model="showAllAnswers" active-text="全部答案" inactive-text="" active-color="#6C5DD3"
+            title="一键展开/收起本页全部答案" class="practice-switch" v-if="!practiceMode">
           </el-switch>
           <!--          练习模式开关-->
           <el-switch v-model="practiceMode" active-text="练习" inactive-text="" active-color="#6C5DD3"
@@ -108,6 +108,7 @@ import { listProgress } from '@/utils/statsAggregate'
 import { buildQuestionAnalysisPrompt } from '@/utils/builtinAI'
 import { sortWrongByDue, clampTimeMs, PRACTICE_TIME_MAX_MS } from '@/utils/mastery'
 import { isJevEnabled, askDecisions, buildWrongAnswerAnalysis, ERROR_CAUSE_LABELS } from '@/utils/jev'
+import { getDefaultShowAnswer } from '@/utils/uiPrefs'
 
 export default {
   components: { QuestionItem, Operation },
@@ -260,19 +261,16 @@ export default {
     }
   },
   mounted() {
-    const savedDefault = localStorage.getItem("defaultShowAnswer");
-    if (savedDefault !== null) {
-      this.defaultShowAnswer = JSON.parse(savedDefault);
-    } else {
-      localStorage.setItem("defaultShowAnswer", JSON.stringify(this.defaultShowAnswer));
-    }
+    this.defaultShowAnswer = getDefaultShowAnswer();
     // 初始化所有题目的显示状态
     this.initShowAnswers();
     // 快捷键：q 切换鼠标悬浮题目答案；- 上一题 / = 下一题 / 0 切换当前题答案（右手单手操作）
     window.addEventListener('keydown', this.handleHotkey);
+    window.addEventListener('qb:default-show-answer-change', this.onDefaultShowAnswerChange);
   },
   beforeUnmount() {
     window.removeEventListener('keydown', this.handleHotkey);
+    window.removeEventListener('qb:default-show-answer-change', this.onDefaultShowAnswerChange);
     if (this._suppressTimer) clearTimeout(this._suppressTimer);
     if (this._saveTimer) clearTimeout(this._saveTimer);
     this.aiStore.abortTask();  // 离开页面前中断进行中的剖析任务
@@ -576,6 +574,14 @@ export default {
         if (this.showAnswers[idx]) viewed[item.id] = true;
       });
       localStorage.setItem(storageKey, JSON.stringify(viewed));
+    },
+    // 全局「默认展开答案」开关变更时同步当前列表
+    onDefaultShowAnswerChange(e) {
+      const val = Boolean(e && e.detail);
+      this.defaultShowAnswer = val;
+      if (!this.practiceMode && this.showList.length) {
+        this.showAllAnswers = val;
+      }
     },
     toggleAnswer(index) {
       const newVal = !this.showAnswers[index];

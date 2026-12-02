@@ -40,6 +40,29 @@
             题库内容全部免费，从未授权任何人进行任何形式的收费，请各位访客谨慎识别，以免上当受骗
           </span>
         </div>
+
+        <div class="home-quick-grid">
+          <router-link to="/newHome/exam/all/random" class="home-quick-card primary">
+            <span class="hq-badge">全站抽题</span>
+            <div class="hq-title">全站随机刷题</div>
+            <div class="hq-desc">跨思政九科权重随机组卷，薄弱题优先强化</div>
+          </router-link>
+          <router-link to="/ncre3" class="home-quick-card">
+            <span class="hq-badge">专业课</span>
+            <div class="hq-title">计算机三级题库</div>
+            <div class="hq-desc">网络技术 / 数据库技术真题与随机练习</div>
+          </router-link>
+          <router-link to="/computer-question" class="home-quick-card">
+            <span class="hq-badge">专业课</span>
+            <div class="hq-title">计算机组成原理</div>
+            <div class="hq-desc">课程题库与知识图谱辅助梳理</div>
+          </router-link>
+          <router-link to="/newHome/stats" class="home-quick-card">
+            <span class="hq-badge">数据看板</span>
+            <div class="hq-title">学习统计与错题榜</div>
+            <div class="hq-desc">本地作答趋势、正确率与全站高频错题</div>
+          </router-link>
+        </div>
       </div>
     </div>
   </div>
@@ -159,6 +182,72 @@ a:active {
   margin-bottom: -5px
 }
 
+.home-quick-grid {
+  margin-top: 32px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  opacity: 0;
+  animation: fadeInUp 0.5s ease-in-out forwards;
+  animation-delay: 1.7s;
+}
+
+.home-quick-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #eceaf6;
+  box-shadow: 0 6px 18px rgba(108, 93, 211, 0.08);
+  transition: transform 0.18s, box-shadow 0.18s, border-color 0.18s;
+  min-height: 96px;
+  box-sizing: border-box;
+}
+
+.home-quick-card:hover {
+  transform: translateY(-2px);
+  border-color: #6c5dd3;
+  box-shadow: 0 10px 24px rgba(108, 93, 211, 0.16);
+}
+
+.home-quick-card.primary {
+  background: linear-gradient(135deg, #f4f2fd 0%, #ebe7fc 100%);
+  border-color: #d6cff6;
+}
+
+.home-quick-card .hq-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  color: #6c5dd3;
+  background: rgba(108, 93, 211, 0.12);
+  padding: 2px 8px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+
+.home-quick-card .hq-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #333;
+  margin-bottom: 4px;
+}
+
+.home-quick-card .hq-desc {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #777;
+}
+
+@media (max-width: 1024px) {
+  .home-quick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @keyframes fadeInUp {
   0% {
     opacity: 0;
@@ -206,6 +295,11 @@ a:active {
     margin-top: 20px;
     font-size: 16px;
     line-height: 30px;
+  }
+
+  .home-quick-grid {
+    grid-template-columns: 1fr;
+    margin-top: 24px;
   }
 }
 </style>

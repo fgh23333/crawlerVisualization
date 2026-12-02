@@ -243,6 +243,14 @@ describe('examTrend 考试趋势', () => {
     expect(examTrend([]).points).toEqual([])
     expect(examTrend(null).summary.avgRate).toBeNull()
   })
+
+  it('全站随机（lesson=all）映射为「全站随机」', () => {
+    const { points } = examTrend([
+      { kind: 'sizheng', lesson: 'all', paperId: 'random', score: 45, total: 60, ts: 6000 },
+    ])
+    expect(points).toHaveLength(1)
+    expect(points[0].label).toBe('全站随机')
+  })
 })
 
 describe('overallKpis 顶部指标', () => {

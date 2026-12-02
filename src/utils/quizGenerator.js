@@ -1,4 +1,5 @@
 import { masteryOf, masteryWeightMultiplier } from './mastery'
+import { SUBJECT_CODES } from './statsAggregate'
 
 /**
  * Fisher-Yates shuffle algorithm
@@ -56,9 +57,30 @@ export function weightedSample(questions, count, records = null) {
 }
 
 const randomPick = async (subject, type, count, quizOptions, records) => {
+    if (!Number.isFinite(count) || count <= 0) return [];
     try {
         const { loadQuestionBank } = await import('./loadJson')
-        const questions = await loadQuestionBank(subject, type);
+        let questions = [];
+        if (subject === 'all') {
+            // 全站随机抽题：并行拉取九科对应题型并按 id 去重合并（单科失败不拖垮整卷）
+            const settled = await Promise.allSettled(
+                SUBJECT_CODES.map(code => loadQuestionBank(code, type))
+            );
+            const seen = new Set();
+            settled.forEach((res, idx) => {
+                if (res.status !== 'fulfilled' || !Array.isArray(res.value)) return;
+                const code = SUBJECT_CODES[idx];
+                for (const q of res.value) {
+                    if (!q || q.id === undefined || q.id === null) continue;
+                    const key = String(q.id);
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    questions.push(q.abbreviationSubject ? q : { ...q, abbreviationSubject: code });
+                }
+            });
+        } else {
+            questions = await loadQuestionBank(subject, type);
+        }
 
         if (questions.length === 0) return [];
 
