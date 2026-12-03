@@ -52,10 +52,15 @@ export function initTheme() {
   } catch { /* 无监听能力则只在刷新时重新解析 */ }
 }
 
+/** 显式设置主题并持久化（仅接受 'light' | 'dark'；非法值保持当前生效主题不变） */
+export function setTheme(theme) {
+  if (theme !== 'light' && theme !== 'dark') return resolveTheme()
+  try { localStorage.setItem(THEME_KEY, theme) } catch { /* 存不进就当会话内切换 */ }
+  applyTheme(theme)
+  return theme
+}
+
 /** 切换并持久化；返回切换后的主题 */
 export function toggleTheme() {
-  const next = isDark() ? 'light' : 'dark'
-  try { localStorage.setItem(THEME_KEY, next) } catch { /* 存不进就当会话内切换 */ }
-  applyTheme(next)
-  return next
+  return setTheme(isDark() ? 'light' : 'dark')
 }

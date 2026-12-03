@@ -42,6 +42,20 @@
                 </div>
 
                 <div class="info-item">
+                    <div class="label">WebMCP 浏览器代理接口</div>
+                    <div class="text">通过 WebMCP（document.modelContext / navigator.modelContext）向支持该标准的浏览器 AI 助手暴露搜题、学习统计、错题查询、页面导航、收藏标记与界面偏好等 7 个结构化工具；不支持的浏览器自动静默跳过。</div>
+                    <div class="sync-actions">
+                        <el-tag v-if="webmcp.supported" type="success" size="small">已接入 · {{ webmcp.surface }}.modelContext（{{ webmcp.registeredCount }} 个工具）</el-tag>
+                        <el-tag v-else type="info" size="small">未接入 · 需开启浏览器 WebMCP 支持</el-tag>
+                        <el-button size="small" :loading="webmcpTesting" @click="runWebMcpProbe">
+                            自测工具调用
+                        </el-button>
+                    </div>
+                    <div class="text probe-line">已声明工具：{{ webmcp.availableTools.map(t => t.name).join(' · ') }}</div>
+                    <div v-if="webmcpResult" class="text probe-line">{{ webmcpResult }}</div>
+                </div>
+
+                <div class="info-item">
                     <div class="label">匿名错题统计共享</div>
                     <div class="text">默认开启。仅上送每题「作答 / 答错」次数（如某题作答 3 次错 2 次），用于汇总全站高频错题；不含题目内容与任何个人信息，关闭立即生效且丢弃未上送数据。</div>
                     <div class="sync-actions">
@@ -114,6 +128,7 @@ import { ElMessage } from 'element-plus';
 import { encodeAllData, decodeAllData, collectViewedStates, mergeAllData, restoreViewedStates } from '@/utils/favoritesSync';
 import { isStatsEnabled, setStatsEnabled } from '@/utils/wrongStats';
 import { probeChromeDecisions, askDecisionsChrome } from '@/utils/jev';
+import { getWebMcpStatus, runWebMcpSelfTest } from '@/utils/webmcp';
 import { Message } from '@element-plus/icons-vue';
 
 export default {
@@ -133,9 +148,14 @@ export default {
             engineEn: 'unavailable',
             engineRunning: false,
             engineResult: '',
+            // WebMCP 浏览器代理接口状态与自测
+            webmcp: getWebMcpStatus(),
+            webmcpTesting: false,
+            webmcpResult: '',
         }
     },
     mounted() {
+        this.webmcp = getWebMcpStatus();
         // 轻量探测（不触发模型下载），中文绿了就是端侧通道可启用之日
         probeChromeDecisions({ languages: ['zh'] }).then(r => {
             this.engineApi = r.api;
@@ -178,6 +198,20 @@ export default {
             }
             const pct = v => (v == null ? '—' : Math.round(v * 100) + '%');
             this.engineResult = `端侧实测 ${ms}ms · 功能问题 ${pct(out.is_bug && out.is_bug.value)} · 需紧急处理 ${pct(out.urgent && out.urgent.value)}`;
+        },
+        async runWebMcpProbe() {
+            this.webmcpTesting = true;
+            this.webmcpResult = '';
+            const res = await runWebMcpSelfTest('get_study_stats', {});
+            this.webmcp = getWebMcpStatus();
+            this.webmcpTesting = false;
+            if (!res.ok) {
+                this.webmcpResult = `自测未通过（${res.durationMs}ms）：${res.error || '未知异常'}`;
+                return;
+            }
+            const kpis = res.data?.kpis || {};
+            const modeLabel = res.mode === 'native' ? '原生 WebMCP' : '本地 Handler';
+            this.webmcpResult = `${modeLabel}自测通过 ${res.durationMs}ms · 累计作答 ${kpis.totalAttempts ?? 0} 次 · 错题 ${res.data?.counts?.wrong ?? 0} 道 · 收藏 ${res.data?.counts?.favorites ?? 0} 道`;
         },
         onStatsToggle(value) {
             setStatsEnabled(value);

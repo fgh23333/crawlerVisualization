@@ -5,6 +5,7 @@ import {
   resolveTheme,
   applyTheme,
   initTheme,
+  setTheme,
   toggleTheme,
 } from '../src/utils/theme'
 
@@ -55,6 +56,17 @@ describe('applyTheme / initTheme / toggleTheme', () => {
     expect(localStorage.getItem('qb_theme')).toBe('dark')
     expect(isDark()).toBe(true)
     expect(toggleTheme()).toBe('light')
+    expect(localStorage.getItem('qb_theme')).toBe('light')
+    expect(isDark()).toBe(false)
+  })
+
+  it('setTheme 显式设置 light/dark，非法值忽略并返回当前生效主题', () => {
+    expect(setTheme('dark')).toBe('dark')
+    expect(localStorage.getItem('qb_theme')).toBe('dark')
+    expect(isDark()).toBe(true)
+    expect(setTheme('invalid')).toBe('dark')
+    expect(localStorage.getItem('qb_theme')).toBe('dark')
+    expect(setTheme('light')).toBe('light')
     expect(localStorage.getItem('qb_theme')).toBe('light')
     expect(isDark()).toBe(false)
   })

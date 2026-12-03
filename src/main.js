@@ -11,6 +11,8 @@ import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import { initWrongStats } from './utils/wrongStats'
 import { initTheme } from './utils/theme'
 import { initZoom } from './utils/uiPrefs'
+import { useQuestionStore } from './stores/question'
+import { initWebMcp } from './utils/webmcp'
 
 const app = createApp(App)
 
@@ -30,3 +32,6 @@ app.mount('#app')
 
 // 匿名错题频率采集（默认开启，关于页可关）：启动/定时/页面隐藏冲刷，全程静默容错
 initWrongStats()
+
+// WebMCP 浏览器 Agent 工具注册（仅在支持 document.modelContext / navigator.modelContext 时生效，不支持静默跳过）
+initWebMcp({ router, store: useQuestionStore(pinia) })
