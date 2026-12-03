@@ -398,6 +398,10 @@ html.dark {
     .rank-list .rank-row {
       border-bottom-color: #2A2B3C;
 
+      &.expandable:hover {
+        background-color: #232433;
+      }
+
       .rank-no {
         background: #232433;
         color: #9A9CB0;
@@ -408,18 +412,38 @@ html.dark {
         }
       }
 
-      .rank-main .rank-stem {
-        color: #C7C9D4;
+      .rank-main {
+        .rank-stem {
+          color: #C7C9D4;
 
-        &.unknown {
-          color: #7A7C8C;
+          &.unknown {
+            color: #7A7C8C;
+          }
+        }
+
+        .rank-answer {
+          .ans-label {
+            background: rgba(167, 139, 250, 0.16);
+            color: #A78BFA;
+          }
+
+          .ans-text {
+            color: #C5B8FF;
+          }
+        }
+
+        .rank-options {
+          background: #232433;
+
+          .rank-opt {
+            color: #C7C9D4;
+
+            &.correct {
+              color: #7DD87D;
+            }
+          }
         }
       }
-    }
-
-    .stats-card .stem-missing-hint {
-      background: rgba(108, 93, 211, 0.16);
-      color: #C5B8FF;
     }
   }
 
