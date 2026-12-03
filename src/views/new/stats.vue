@@ -8,7 +8,6 @@
                     <span v-if="indexStatus.building" class="indexing">（正在扫描本地缓存 {{ indexStatus.done }}/{{ indexStatus.total }}）</span>
                 </p>
             </div>
-            <el-button size="small" :loading="onlineLoading" @click="enrichOnline">联网补全部科目题库</el-button>
         </div>
 
         <el-empty v-if="!hasRecords" description="暂无学习记录，去题库刷几题再来看看吧" :image-size="100" />
@@ -119,15 +118,28 @@
                         </el-select>
                     </div>
                     <div v-if="worstRows.length" class="rank-list">
-                        <div v-for="(row, i) in worstRows" :key="row.id" class="rank-row">
+                        <div v-for="(row, i) in worstRows" :key="row.id" class="rank-row"
+                            :class="{ expandable: row.option && row.option.length > 2, expanded: isRowExpanded('w_' + row.id) }"
+                            @click="toggleRowExpand('w_' + row.id, row)">
                             <span class="rank-no" :class="{ top: i < 3 }">{{ i + 1 }}</span>
                             <div class="rank-main">
-                                <div class="rank-stem" :class="{ unknown: !row.stem }" :title="row.stem || row.id">
-                                    {{ row.stem ? row.stem : `题目 ${row.id}（题干待补全）` }}
+                                <div class="rank-stem" :class="{ unknown: !row.stem }" :title="row.stem || `编号 ${row.id}`">
+                                    {{ row.stem ? row.stem : `题目内容暂不可用（${row.label}）` }}
+                                </div>
+                                <div v-if="answerSummary(row)" class="rank-answer">
+                                    <span class="ans-label">答案</span>
+                                    <span class="ans-text">{{ answerSummary(row) }}</span>
+                                </div>
+                                <div v-if="isRowExpanded('w_' + row.id) && row.option && row.option.length > 2" class="rank-options">
+                                    <div v-for="(opt, k) in row.option" :key="k" class="rank-opt"
+                                        :class="{ correct: isCorrectOption(row.answer, k) }">
+                                        {{ optionLetter(k) }}、{{ opt }}
+                                    </div>
                                 </div>
                                 <div class="rank-meta">
                                     <el-tag size="small" effect="plain" type="info">{{ row.label }}{{ row.type ? ' · ' + row.type : '' }}</el-tag>
                                     <el-tag v-if="row.due" size="small" effect="plain" type="warning">待复习</el-tag>
+                                    <span v-if="row.option && row.option.length > 2" class="expand-tip">{{ isRowExpanded('w_' + row.id) ? '收起选项' : '点击看选项' }}</span>
                                 </div>
                             </div>
                             <div class="rank-score">
@@ -150,14 +162,27 @@
                         </el-select>
                     </div>
                     <div v-if="bestRows.length" class="rank-list">
-                        <div v-for="(row, i) in bestRows" :key="row.id" class="rank-row">
+                        <div v-for="(row, i) in bestRows" :key="row.id" class="rank-row"
+                            :class="{ expandable: row.option && row.option.length > 2, expanded: isRowExpanded('b_' + row.id) }"
+                            @click="toggleRowExpand('b_' + row.id, row)">
                             <span class="rank-no" :class="{ top: i < 3 }">{{ i + 1 }}</span>
                             <div class="rank-main">
-                                <div class="rank-stem" :class="{ unknown: !row.stem }" :title="row.stem || row.id">
-                                    {{ row.stem ? row.stem : `题目 ${row.id}（题干待补全）` }}
+                                <div class="rank-stem" :class="{ unknown: !row.stem }" :title="row.stem || `编号 ${row.id}`">
+                                    {{ row.stem ? row.stem : `题目内容暂不可用（${row.label}）` }}
+                                </div>
+                                <div v-if="answerSummary(row)" class="rank-answer">
+                                    <span class="ans-label">答案</span>
+                                    <span class="ans-text">{{ answerSummary(row) }}</span>
+                                </div>
+                                <div v-if="isRowExpanded('b_' + row.id) && row.option && row.option.length > 2" class="rank-options">
+                                    <div v-for="(opt, k) in row.option" :key="k" class="rank-opt"
+                                        :class="{ correct: isCorrectOption(row.answer, k) }">
+                                        {{ optionLetter(k) }}、{{ opt }}
+                                    </div>
                                 </div>
                                 <div class="rank-meta">
                                     <el-tag size="small" effect="plain" type="info">{{ row.label }}{{ row.type ? ' · ' + row.type : '' }}</el-tag>
+                                    <span v-if="row.option && row.option.length > 2" class="expand-tip">{{ isRowExpanded('b_' + row.id) ? '收起选项' : '点击看选项' }}</span>
                                 </div>
                             </div>
                             <div class="rank-score">
@@ -180,19 +205,28 @@
                 </el-select>
             </div>
             <div v-loading="globalLoading">
-                <div v-if="missingGlobalStemCount > 0" class="stem-missing-hint">
-                    <span>为保护隐私，全站仅汇总匿名题目 ID；当前有 {{ missingGlobalStemCount }} 题本机尚未缓存题干，补全后即可匹配显示。</span>
-                    <el-button size="small" type="primary" plain :loading="onlineLoading" @click="enrichOnline">一键联网补全题干</el-button>
-                </div>
                 <div v-if="globalRows.length" class="rank-list">
-                    <div v-for="(row, i) in globalRows" :key="row.qid" class="rank-row">
+                    <div v-for="(row, i) in globalRows" :key="row.qid" class="rank-row"
+                        :class="{ expandable: row.option && row.option.length > 2, expanded: isRowExpanded('g_' + row.qid) }"
+                        @click="toggleRowExpand('g_' + row.qid, row)">
                         <span class="rank-no" :class="{ top: i < 3 }">{{ i + 1 }}</span>
                         <div class="rank-main">
-                            <div class="rank-stem" :class="{ unknown: !row.stem }" :title="row.stem || row.qid">
-                                {{ row.stem ? row.stem : `题目 ${row.qid}（题干待补全）` }}
+                            <div class="rank-stem" :class="{ unknown: !row.stem }" :title="row.stem || `编号 ${row.qid}`">
+                                {{ row.stem ? row.stem : `题目内容暂不可用（${row.label}）` }}
+                            </div>
+                            <div v-if="answerSummary(row)" class="rank-answer">
+                                <span class="ans-label">答案</span>
+                                <span class="ans-text">{{ answerSummary(row) }}</span>
+                            </div>
+                            <div v-if="isRowExpanded('g_' + row.qid) && row.option && row.option.length > 2" class="rank-options">
+                                <div v-for="(opt, k) in row.option" :key="k" class="rank-opt"
+                                    :class="{ correct: isCorrectOption(row.answer, k) }">
+                                    {{ optionLetter(k) }}、{{ opt }}
+                                </div>
                             </div>
                             <div class="rank-meta">
-                                <el-tag size="small" effect="plain" type="info">{{ row.label }}</el-tag>
+                                <el-tag size="small" effect="plain" type="info">{{ row.label }}{{ row.type ? ' · ' + row.type : '' }}</el-tag>
+                                <span v-if="row.option && row.option.length > 2" class="expand-tip">{{ isRowExpanded('g_' + row.qid) ? '收起选项' : '点击看选项' }}</span>
                             </div>
                         </div>
                         <div class="rank-score">
@@ -205,18 +239,17 @@
                 <el-alert v-else-if="globalError && !globalLoading" type="info" :closable="false" title="全站数据暂不可用"
                     description="采集端点尚未上线或网络异常，仅影响本卡片，本地统计不受影响。" />
             </div>
-            <div class="footnote">全站同学匿名作答计数汇总（仅题目 ID 与次数，不含题目内容与个人信息）；参与共享可在「关于」页随时关闭。</div>
+            <div class="footnote">全站同学匿名作答计数汇总（仅统计作答与错题次数，不含个人信息）；参与共享可在「关于」页随时关闭。</div>
         </div>
     </div>
 </template>
 
 <script>
-import { ElMessage } from 'element-plus'
 import { useQuestionStore } from '@/stores/question'
 import { loadQuestionBank } from '@/utils/loadJson'
 import {
   SUBJECT_CODES, SUBJECT_LABELS,
-  buildListIndex, buildBankIndexFromCache,
+  buildListIndex, buildBankIndexFromCache, mergeBankMeta, collectMissingSubjects, formatAnswerText,
   subjectAggregates, typeAggregates, rankQuestions, examTrend, overallKpis
 } from '@/utils/statsAggregate'
 
@@ -243,20 +276,17 @@ export default {
       bestMinAttempts: 5,
       indexStatus: { done: 0, total: 0, building: true },
       indexedCount: 0,
-      onlineLoading: false,
       // 全站高频错题（匿名汇总）：独立于本地记录，失败降级只隐藏本卡片
       globalRows: [],
       globalLoading: false,
       globalError: false,
-      globalSubject: ''
+      globalSubject: '',
+      expandedRows: {}
     }
   },
   computed: {
     hasRecords() {
       return Object.keys(this.store.userRecords || {}).length > 0
-    },
-    missingGlobalStemCount() {
-      return this.globalRows.filter(r => !r.stem).length
     },
     subjectOptions() {
       return [
@@ -289,10 +319,19 @@ export default {
     }
   },
   watch: {
-    worstMinAttempts() { this.recomputeRanks() },
-    bestMinAttempts() { this.recomputeRanks() }
+    worstMinAttempts() {
+      this.recomputeRanks()
+      this.autoFillMissingStems(collectMissingSubjects(this.worstRows, this._attemptedSubjects))
+    },
+    bestMinAttempts() {
+      this.recomputeRanks()
+      this.autoFillMissingStems(collectMissingSubjects(this.bestRows, this._attemptedSubjects))
+    }
   },
   async created() {
+    this._attemptedSubjects = new Set()
+    this._subjectLoadPromises = new Map()
+    this._globalReqSeq = 0
     // 元数据索引不放 data：万级 Map 不做响应式代理，快照式重算
     // 第一层：错题/收藏/标记三张持久化列表（同步、零网络）
     this._metaIndex = buildListIndex([this.store.wrongQuestions, this.store.likeList, this.store.markList])
@@ -312,6 +351,11 @@ export default {
     }
     this.indexedCount = this._metaIndex.size
     this.recompute()
+
+    // 仅自动补全榜单中实际缺失题干的对应科目（静默加载，用户直接看到题干）
+    this.autoFillMissingStems(
+      collectMissingSubjects([...this.worstRows, ...this.bestRows], this._attemptedSubjects)
+    )
 
     // 全站榜单独立加载（不阻塞本地统计渲染）
     this.fetchGlobalStats()
@@ -360,36 +404,81 @@ export default {
       if (lesson === 'all') return ''
       return paperId === 'random' ? '随机卷' : ' 试卷 ' + paperId
     },
+    answerSummary(row) {
+      return row ? formatAnswerText(row.answer, row.option) : ''
+    },
+    optionLetter(k) {
+      return 'ABCDEFGH'[k] || String(k + 1)
+    },
+    isCorrectOption(answer, k) {
+      if (!answer) return false
+      const letter = this.optionLetter(k)
+      return String(answer).toUpperCase().includes(letter)
+    },
+    isRowExpanded(key) {
+      return !!this.expandedRows[key]
+    },
+    toggleRowExpand(key, row) {
+      if (!row || !row.option || row.option.length <= 2) return
+      this.expandedRows = { ...this.expandedRows, [key]: !this.expandedRows[key] }
+    },
     refreshGlobalStems() {
       if (!this.globalRows.length) return
       this.globalRows = this.globalRows.map(row => {
         const meta = this.metaOf(row.qid)
-        return meta && meta.stem ? { ...row, stem: meta.stem } : row
+        if (!meta) return row
+        return {
+          ...row,
+          stem: meta.stem || row.stem,
+          type: meta.type || row.type,
+          answer: meta.answer || row.answer,
+          option: Array.isArray(meta.option) && meta.option.length ? meta.option : row.option
+        }
       })
     },
-    // 版本热更新清过 qb_ 缓存时的兜底：按科拉总题库（同时重建缓存），再重建索引
-    async enrichOnline() {
-      this.onlineLoading = true
-      try {
-        for (const lesson of SUBJECT_CODES) {
-          await loadQuestionBank(lesson, 'subject')
+    // 按需静默加载缺失题干对应科目的题库（id 只是索引，直接拉取题库匹配出题干展示）
+    async autoFillMissingStems(subjects) {
+      const valid = [...new Set((subjects || []).filter(s => SUBJECT_CODES.includes(s)))]
+      if (!valid.length) return
+
+      const tasks = []
+      for (const lesson of valid) {
+        if (this._subjectLoadPromises.has(lesson)) {
+          tasks.push(this._subjectLoadPromises.get(lesson))
+          continue
         }
-        const { index } = await buildBankIndexFromCache()
-        for (const [k, v] of index) {
-          if (!this._metaIndex.has(k)) this._metaIndex.set(k, v)
-        }
+        if (this._attemptedSubjects.has(lesson)) continue
+        this._attemptedSubjects.add(lesson)
+        const p = loadQuestionBank(lesson, 'subject')
+          .then(list => {
+            if (Array.isArray(list)) {
+              mergeBankMeta(this._metaIndex, lesson, list)
+            }
+            return true
+          })
+          .catch(() => {
+            // 网络异常允许下次重试
+            this._attemptedSubjects.delete(lesson)
+            return false
+          })
+          .finally(() => {
+            this._subjectLoadPromises.delete(lesson)
+          })
+        this._subjectLoadPromises.set(lesson, p)
+        tasks.push(p)
+      }
+
+      if (!tasks.length) return
+      const outcomes = await Promise.all(tasks)
+      if (outcomes.some(Boolean)) {
         this.indexedCount = this._metaIndex.size
         this.recompute()
         this.refreshGlobalStems()
-        ElMessage.success('九科题库元数据已补全')
-      } catch (e) {
-        ElMessage.error('补全失败：' + (e?.message || '网络异常'))
-      } finally {
-        this.onlineLoading = false
       }
     },
-    // 全站高频错题：GET /api/wrongstats（匿名计数聚合），题干用本地元数据 join
+    // 全站高频错题：GET /api/wrongstats（匿名计数聚合），题干自动按科目拉取并 join
     async fetchGlobalStats() {
+      const reqSeq = ++this._globalReqSeq
       this.globalLoading = true
       this.globalError = false
       try {
@@ -398,22 +487,34 @@ export default {
         const res = await fetch(`/api/wrongstats?${qs.toString()}`)
         if (!res.ok) throw new Error('HTTP ' + res.status)
         const data = await res.json()
+        if (reqSeq !== this._globalReqSeq) return
         this.globalRows = (data.items || []).map(it => {
           const meta = this.metaOf(it.qid)
           return {
             qid: it.qid,
+            subject: it.subject,
             stem: meta ? meta.stem : '',
+            type: meta ? meta.type : null,
+            answer: meta ? meta.answer : '',
+            option: meta && Array.isArray(meta.option) ? meta.option : [],
             label: SUBJECT_LABELS[it.subject] || it.subject,
             attempts: it.attempts,
             errors: it.errors,
             rate: it.rate
           }
         })
+        const missingSubjects = collectMissingSubjects(this.globalRows, this._attemptedSubjects)
+        if (missingSubjects.length) {
+          await this.autoFillMissingStems(missingSubjects)
+        }
       } catch {
+        if (reqSeq !== this._globalReqSeq) return
         this.globalRows = []
         this.globalError = true
       } finally {
-        this.globalLoading = false
+        if (reqSeq === this._globalReqSeq) {
+          this.globalLoading = false
+        }
       }
     }
   }
@@ -586,21 +687,6 @@ export default {
       font-size: 12px;
       color: #b0b0bc;
     }
-
-    .stem-missing-hint {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 10px;
-      padding: 10px 14px;
-      margin-bottom: 12px;
-      border-radius: 10px;
-      background: #f4f2fd;
-      color: #5b4fd6;
-      font-size: 13px;
-      line-height: 1.5;
-    }
   }
 
   .rank-grid {
@@ -616,10 +702,20 @@ export default {
 
     .rank-row {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: 12px;
-      padding: 10px 2px;
+      padding: 12px 4px;
       border-bottom: 1px solid #f4f4f8;
+
+      &.expandable {
+        cursor: pointer;
+        border-radius: 8px;
+        transition: background-color 0.15s;
+
+        &:hover {
+          background-color: #faf9fe;
+        }
+      }
 
       &:last-child {
         border-bottom: none;
@@ -628,6 +724,7 @@ export default {
       .rank-no {
         width: 22px;
         height: 22px;
+        margin-top: 1px;
         border-radius: 50%;
         background: #f0eff7;
         color: #8F95B2;
@@ -650,22 +747,81 @@ export default {
 
         .rank-stem {
           font-size: 14px;
+          line-height: 1.5;
           color: #444;
-          white-space: nowrap;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
           overflow: hidden;
-          text-overflow: ellipsis;
 
           &.unknown {
             color: #b8b8c2;
           }
         }
 
-        .rank-meta {
-          margin-top: 4px;
+        .rank-answer {
+          margin-top: 6px;
           display: flex;
+          align-items: baseline;
+          gap: 6px;
+          font-size: 13px;
+          line-height: 1.5;
+
+          .ans-label {
+            flex-shrink: 0;
+            padding: 1px 6px;
+            border-radius: 4px;
+            background: rgba(108, 93, 211, 0.12);
+            color: #6C5DD3;
+            font-size: 11.5px;
+            font-weight: 600;
+          }
+
+          .ans-text {
+            color: #5b4fd6;
+            font-weight: 500;
+            word-break: break-word;
+          }
+        }
+
+        .rank-options {
+          margin-top: 8px;
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          padding: 8px 10px;
+          border-radius: 8px;
+          background: #f8f7fc;
+
+          .rank-opt {
+            font-size: 13px;
+            line-height: 1.5;
+            color: #555;
+
+            &.correct {
+              color: #2f9e44;
+              font-weight: 600;
+            }
+          }
+        }
+
+        .rank-meta {
+          margin-top: 6px;
+          display: flex;
+          align-items: center;
           gap: 6px;
           flex-wrap: wrap;
+
+          .expand-tip {
+            font-size: 11.5px;
+            color: #9a9ab0;
+          }
         }
+      }
+
+      &.expanded .rank-main .rank-stem {
+        display: block;
+        overflow: visible;
       }
 
       .rank-score {

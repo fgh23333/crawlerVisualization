@@ -59,10 +59,31 @@ export function formatShanghaiTime(ts, withSeconds = false) {
   return withSeconds ? `${base}:${get('second')}` : base
 }
 
+/**
+ * 根据标准答案与选项列表拼出可读答案文本：
+ * - 单选/多选（超过 2 个选项）：展开为「A、内容；C、内容」
+ * - 判断/填空：直接返回答案原文
+ */
+export function formatAnswerText(answer, option = []) {
+  if (answer === undefined || answer === null || answer === '') return ''
+  const ans = String(answer).trim()
+  if (!Array.isArray(option) || option.length <= 2) return ans
+  const letters = ans.toUpperCase().replace(/[^A-Z]/g, '')
+  if (!letters) return ans
+  const parts = []
+  for (const ch of letters) {
+    const idx = ch.charCodeAt(0) - 65
+    if (idx >= 0 && idx < option.length && option[idx] !== undefined) {
+      parts.push(`${ch}、${option[idx]}`)
+    }
+  }
+  return parts.length ? parts.join('；') : ans
+}
+
 // —— 元数据索引 ─────────────────────────────────────────
 
 /**
- * 从错题/收藏/标记列表构建 id → {stem, subject, type} 索引（同步、零网络）。
+ * 从错题/收藏/标记列表构建 id → {stem, subject, type, answer, option} 索引（同步、零网络）。
  * 首个命中者胜（三张列表同题内容一致），科目只认九科编码。
  */
 export function buildListIndex(lists = []) {
@@ -76,7 +97,9 @@ export function buildListIndex(lists = []) {
       index.set(id, {
         stem: q.questionStem || '',
         subject: SUBJECT_SET.has(q.abbreviationSubject) ? q.abbreviationSubject : null,
-        type: typeOfQuestion(q)
+        type: typeOfQuestion(q),
+        answer: q.answer || '',
+        option: Array.isArray(q.option) ? q.option : []
       })
     }
   }
@@ -131,7 +154,9 @@ export async function buildBankIndexFromCache(onProgress) {
             index.set(id, {
               stem: q.questionStem || '',
               subject: meta.lesson,
-              type: typeOfQuestion(q)
+              type: typeOfQuestion(q),
+              answer: q.answer || '',
+              option: Array.isArray(q.option) ? q.option : []
             })
           }
         }
@@ -142,6 +167,47 @@ export async function buildBankIndexFromCache(onProgress) {
     await new Promise(r => setTimeout(r, 0))
   }
   return { index, files: keys.length }
+}
+
+/**
+ * 将单个科目的题库列表合并进元数据索引（保留已有非空题干）。
+ */
+export function mergeBankMeta(index, subject, questions) {
+  if (!index || !Array.isArray(questions)) return 0
+  const validSubject = SUBJECT_SET.has(subject) ? subject : null
+  let added = 0
+  for (const q of questions) {
+    if (!q || q.id === undefined || q.id === null) continue
+    const id = String(q.id)
+    const prev = index.get(id)
+    if (prev && prev.stem && prev.answer) continue
+    index.set(id, {
+      stem: q.questionStem || prev?.stem || '',
+      subject: validSubject || prev?.subject || null,
+      type: typeOfQuestion(q) || prev?.type || null,
+      answer: q.answer || prev?.answer || '',
+      option: Array.isArray(q.option) && q.option.length ? q.option : (prev?.option || [])
+    })
+    added++
+  }
+  return added
+}
+
+/**
+ * 从榜单/排行行中收集缺失题干且尚未尝试拉取的科目编码列表（去重）。
+ */
+export function collectMissingSubjects(rows = [], attemptedSubjects = null) {
+  const missing = []
+  const seen = new Set()
+  for (const row of (rows || [])) {
+    if (!row || (row.stem && row.answer)) continue
+    const subj = row.subject
+    if (!SUBJECT_SET.has(subj) || seen.has(subj)) continue
+    if (attemptedSubjects && attemptedSubjects.has(subj)) continue
+    seen.add(subj)
+    missing.push(subj)
+  }
+  return missing
 }
 
 // —— 聚合计算 ───────────────────────────────────────────
@@ -252,6 +318,8 @@ export function rankQuestions(userRecords, metaOf, { minAttempts = 3, limit = 10
       subject,
       label: SUBJECT_LABELS[subject] || subject,
       type: meta?.type || null,
+      answer: meta?.answer || '',
+      option: Array.isArray(meta?.option) ? meta.option : [],
       attempted,
       errorCount: rec.errorCount || 0,
       accuracy: accuracy(rec.errorCount || 0, attempted),

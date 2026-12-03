@@ -6,6 +6,9 @@ import {
   buildListIndex,
   parseBankCacheKey,
   buildBankIndexFromCache,
+  mergeBankMeta,
+  collectMissingSubjects,
+  formatAnswerText,
   subjectAggregates,
   typeAggregates,
   rankQuestions,
@@ -59,7 +62,7 @@ describe('buildListIndex 列表元数据索引', () => {
     const index = buildListIndex([wrong, like, mark])
     expect(index.size).toBe(3)
     expect(index.get('1').stem).toBe('题一') // 首个胜，不被后表覆盖
-    expect(index.get('2')).toEqual({ stem: '题二', subject: 'CMH', type: '单选' })
+    expect(index.get('2')).toEqual({ stem: '题二', subject: 'CMH', type: '单选', answer: 'A', option: ['a', 'b', 'c', 'd'] })
     expect(index.get('3').subject).toBeNull() // 非九科 → null
     expect(buildListIndex(null).size).toBe(0)
   })
@@ -83,7 +86,7 @@ describe('题库缓存键解析与扫描', () => {
     const { index, files } = await buildBankIndexFromCache()
     expect(files).toBe(3)
     expect(index.size).toBe(1)
-    expect(index.get('100')).toEqual({ stem: '缓存题', subject: 'Marx', type: '判断' })
+    expect(index.get('100')).toEqual({ stem: '缓存题', subject: 'Marx', type: '判断', answer: 'A', option: ['a', 'b'] })
   })
 
   it('进度回调按文件推进', async () => {
@@ -92,6 +95,38 @@ describe('题库缓存键解析与扫描', () => {
     const seen = []
     await buildBankIndexFromCache((done, total) => seen.push([done, total]))
     expect(seen).toEqual([[1, 2], [2, 2]])
+  })
+
+  it('mergeBankMeta 合并题库元数据且保留已有非空题干与答案', () => {
+    const index = new Map([['1', { stem: '已有题干', subject: 'Marx', type: '单选', answer: 'A', option: ['甲', '乙', '丙', '丁'] }]])
+    const added = mergeBankMeta(index, 'Marx', [
+      { id: '1', questionStem: '新题干', option: ['A', 'B', 'C', 'D'], answer: 'A' },
+      { id: '2', questionStem: '第二题', option: ['正确', '错误'], answer: '正确' },
+    ])
+    expect(added).toBe(1)
+    expect(index.get('1').stem).toBe('已有题干')
+    expect(index.get('2')).toEqual({ stem: '第二题', subject: 'Marx', type: '判断', answer: '正确', option: ['正确', '错误'] })
+  })
+
+  it('collectMissingSubjects 仅收集缺失题干或答案且未尝试过的合法九科编码', () => {
+    const rows = [
+      { id: '1', stem: '已有', answer: 'A', subject: 'Marx' },
+      { id: '2', stem: '', answer: '', subject: 'CMH' },
+      { id: '3', stem: '有题干缺答案', answer: '', subject: 'NCH' },
+      { id: '4', stem: '', answer: '', subject: 'Political' },
+      { id: '5', stem: '', answer: '', subject: 'Unknown' },
+    ]
+    const attempted = new Set(['Political'])
+    expect(collectMissingSubjects(rows, attempted)).toEqual(['CMH', 'NCH'])
+  })
+
+  it('formatAnswerText 将单选/多选字母展开为选项文本，判断/填空保持原文', () => {
+    const opts = ['地理环境', '人口因素', '物质生产方式', '政治法律制度']
+    expect(formatAnswerText('C', opts)).toBe('C、物质生产方式')
+    expect(formatAnswerText('AC', opts)).toBe('A、地理环境；C、物质生产方式')
+    expect(formatAnswerText('正确', ['正确', '错误'])).toBe('正确')
+    expect(formatAnswerText('剩余价值', [])).toBe('剩余价值')
+    expect(formatAnswerText('', opts)).toBe('')
   })
 })
 
