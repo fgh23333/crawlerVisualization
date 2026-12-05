@@ -12,33 +12,21 @@
         <div class="group_6">
           <span class="text_8">这是一个第三方题库，仅供海大学生复习备考</span>
         </div>
-        <div class="group_7">
-          <span class="mt-48 text_11">
-            <a class="GitHub_link" href="https://github.com/fgh23333/crawlerVisualization">
-              更多详情请前往GitHub项目主页（网站持续更新ing）
-              <img class="GitHub_icon" src="../../assets/icon/github.svg">
+
+        <div class="group_7 home-highlights">
+          <p class="home-line">
+            🤖 AI 助教检索教材答疑 · 🔥 高频加权随机抽题 · ⭐ 错题/收藏支持同步码备份
+          </p>
+          <p class="home-line home-meta-line">
+            <span>题库全部免费，从未授权任何形式收费，谨防受骗</span>
+            <span class="sep">·</span>
+            <a class="GitHub_link" href="https://github.com/fgh23333/crawlerVisualization" target="_blank" rel="noopener">
+              GitHub 主页
+              <img class="GitHub_icon" src="../../assets/icon/github.svg" alt="GitHub">
             </a>
-          </span>
-        </div>
-        <div class="group_7">
-          <span class="mt-48 text_12">
-            🤖 AI 助教已上线：结合题库与教材检索答疑，回答附原文出处
-          </span>
-        </div>
-        <div class="group_7">
-          <span class="mt-48 text_12">
-            🔥 随机练习支持高频加权 · 📅 题目卡标注收录时间与高频标记 · ⭐ 错题/收藏可导出备份
-          </span>
-        </div>
-        <div class="group_7">
-          <span class="mt-48 text_12">
-            📬 功能建议欢迎通过侧栏「意见反馈」告诉我们
-          </span>
-        </div>
-        <div class="group_7">
-          <span class="mt-48 text_12">
-            题库内容全部免费，从未授权任何人进行任何形式的收费，请各位访客谨慎识别，以免上当受骗
-          </span>
+            <span class="sep">·</span>
+            <router-link class="feedback_link" to="/newHome/feedback">意见反馈</router-link>
+          </p>
         </div>
 
         <div class="home-quick-grid">
@@ -83,25 +71,34 @@ a:active {
 }
 
 .group_3 {
-  margin-right: 5px;
-  width: 99%;
-  /* 内容超高时随页面滚动，不再被 98vh 定高居中裁切 */
-  min-height: 98vh;
+  width: 100%;
+  min-height: calc(100dvh / var(--app-zoom, 1));
   box-sizing: border-box;
-  padding: 24px 16px;
+  padding: 20px 24px;
   display: flex;
   justify-content: center;
   align-items: center;
 }
 
+.group_2 {
+  width: 100%;
+  max-width: 1040px;
+}
+
 .group_5 {
   display: flex;
   justify-content: left;
+  opacity: 0;
+  animation: fadeInUp 0.5s ease-in-out forwards;
+  animation-delay: 0.2s;
 }
 
 .group_6 {
   display: flex;
   justify-content: left;
+  opacity: 0;
+  animation: fadeInUp 0.5s ease-in-out forwards;
+  animation-delay: 0.4s;
 }
 
 .flex-col {
@@ -111,85 +108,85 @@ a:active {
 
 .text_6 {
   color: #6c5dd3;
-  font-size: 72px;
+  font-size: clamp(40px, 4.6vw, 60px);
   font-family: HarmonyOSSansSC;
   font-weight: 900;
-  line-height: 55px;
-  letter-spacing: 8px;
-}
-
-.text_11 {
-  margin-top: 40px;
-  color: #828282;
-  font-size: 24px;
-  font-family: HarmonyOSSansSC;
-  font-weight: 700;
-  line-height: 48px;
-  text-align: left;
-  letter-spacing: 1px;
-}
-
-.text_12 {
-  margin-top: 40px;
-  color: #828282;
-  font-size: 20px;
-  font-family: HarmonyOSSansSC;
-  font-weight: 700;
-  line-height: 48px;
-  text-align: left;
-  letter-spacing: 1px;
+  line-height: 1.1;
+  letter-spacing: 6px;
 }
 
 .group_4 {
-  margin-top: 64px;
-  /* 自适应宽度上限 1100px：窄屏（手机布局宽约 750px）下不再横向溢出裁字 */
+  margin-top: 18px;
   width: 100%;
-  max-width: 1100px;
 }
 
 .text_8 {
   color: #5f89d3;
-  font-size: 48px;
+  font-size: clamp(24px, 2.8vw, 36px);
   font-family: HarmonyOSSansSC;
   font-weight: 900;
-  line-height: 46px;
+  line-height: 1.3;
   letter-spacing: 1px;
-}
-
-.group_5 {
-  opacity: 0;
-  animation: fadeInUp 0.5s ease-in-out forwards;
-  animation-delay: 0.5s;
-}
-
-.group_6 {
-  opacity: 0;
-  animation: fadeInUp 0.5s ease-in-out forwards;
-  animation-delay: 1s;
+  text-align: left;
 }
 
 .group_7 {
   opacity: 0;
   animation: fadeInUp 0.5s ease-in-out forwards;
-  animation-delay: 1.5s;
+  animation-delay: 0.6s;
   display: flex;
-  justify-content: left;
-  margin-top: 20px
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 16px;
+  gap: 6px;
+}
+
+.home-highlights .home-line {
+  margin: 0;
+  color: #707488;
+  font-size: 16px;
+  font-family: HarmonyOSSansSC;
+  font-weight: 500;
+  line-height: 1.65;
+  text-align: left;
+}
+
+.home-highlights .home-meta-line {
+  font-size: 14px;
+  color: #8f93a6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.home-highlights .GitHub_link,
+.home-highlights .feedback_link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #6c5dd3;
+  font-weight: 600;
+}
+
+.home-highlights .GitHub_link:hover,
+.home-highlights .feedback_link:hover {
+  text-decoration: underline;
 }
 
 .GitHub_icon {
-  margin-left: 10px;
-  margin-bottom: -5px
+  width: 16px;
+  height: 16px;
 }
 
 .home-quick-grid {
-  margin-top: 32px;
+  margin-top: 24px;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
   opacity: 0;
   animation: fadeInUp 0.5s ease-in-out forwards;
-  animation-delay: 1.7s;
+  animation-delay: 0.8s;
 }
 
 .home-quick-card {
@@ -197,13 +194,12 @@ a:active {
   flex-direction: column;
   align-items: flex-start;
   text-align: left;
-  padding: 16px 18px;
+  padding: 14px 16px;
   border-radius: 16px;
   background: #ffffff;
   border: 1px solid #eceaf6;
   box-shadow: 0 6px 18px rgba(108, 93, 211, 0.08);
   transition: transform 0.18s, box-shadow 0.18s, border-color 0.18s;
-  min-height: 96px;
   box-sizing: border-box;
 }
 
@@ -226,11 +222,11 @@ a:active {
   background: rgba(108, 93, 211, 0.12);
   padding: 2px 8px;
   border-radius: 999px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .home-quick-card .hq-title {
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 700;
   color: #333;
   margin-bottom: 4px;
@@ -238,7 +234,7 @@ a:active {
 
 .home-quick-card .hq-desc {
   font-size: 12.5px;
-  line-height: 1.5;
+  line-height: 1.45;
   color: #777;
 }
 
@@ -251,7 +247,7 @@ a:active {
 @keyframes fadeInUp {
   0% {
     opacity: 0;
-    transform: translateY(50px);
+    transform: translateY(30px);
   }
 
   100% {
@@ -260,46 +256,33 @@ a:active {
   }
 }
 
-/* 窄屏适配：手机 initial-scale=0.5 后布局宽约 750px，压缩字号与间距避免换行溢出 */
+/* 窄屏适配：手机 initial-scale=0.5 后布局宽约 750px，保持单屏紧凑 */
 @media (max-width: 768px) {
   .group_3 {
-    padding: 16px 12px;
+    padding: 16px 14px;
   }
 
   .group_4 {
-    margin-top: 40px;
-  }
-
-  .group_7 {
     margin-top: 12px;
   }
 
   .text_6 {
-    font-size: 44px;
-    line-height: 50px;
+    font-size: 38px;
     letter-spacing: 4px;
   }
 
   .text_8 {
-    font-size: 28px;
-    line-height: 40px;
+    font-size: 24px;
   }
 
-  .text_11 {
-    margin-top: 20px;
-    font-size: 18px;
-    line-height: 32px;
-  }
-
-  .text_12 {
-    margin-top: 20px;
-    font-size: 16px;
-    line-height: 30px;
+  .home-highlights .home-line {
+    font-size: 14.5px;
   }
 
   .home-quick-grid {
-    grid-template-columns: 1fr;
-    margin-top: 24px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 18px;
+    gap: 10px;
   }
 }
 </style>

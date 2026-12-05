@@ -639,7 +639,26 @@ html.dark {
     }
   }
 
-  // 首页快速入口卡片
+  // 首页介绍文本与快速入口卡片
+  .home-highlights {
+    .home-line {
+      color: #9A9CB0;
+    }
+
+    .home-meta-line {
+      color: #7A7C8C;
+    }
+
+    .GitHub_link,
+    .feedback_link {
+      color: #A78BFA;
+    }
+
+    .GitHub_icon {
+      filter: invert(0.8);
+    }
+  }
+
   .home-quick-card {
     background: #1B1C28;
     border-color: #2A2B3C;
