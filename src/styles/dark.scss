@@ -125,7 +125,7 @@ html.dark {
       color: #C7C9D4;
     }
 
-    // 全站随机抽题置顶入口
+    // 全站随机练习置顶入口
     .nav .all-random-entry {
       background: #232433;
       color: #A78BFA;
@@ -201,6 +201,31 @@ html.dark {
         color: #A78BFA;
       }
     }
+
+    // 逐题单题视图顶部进度跳转条与底部翻页栏
+    .single-nav-top,
+    .single-nav-bottom {
+      background: #1B1C28;
+      border-color: #2A2B3C;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+
+      .single-counter,
+      .single-jump {
+        color: #9A9CB0;
+
+        strong {
+          color: #A78BFA;
+        }
+      }
+
+      .single-progress-track {
+        background: #2A2B3E;
+      }
+
+      .single-hotkey-tip {
+        color: #7A7C8C;
+      }
+    }
   }
 
   // QuestionItem：收藏/AI 按钮、剖析区、对错反馈块
@@ -274,6 +299,73 @@ html.dark {
         color: #FF7B7B;
       }
     }
+
+    // 全站随机练习自由选科栏
+    .random-subject-bar {
+      background: #1B1C28;
+      border-color: #2A2B3C;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+
+      .rsb-title {
+        color: #E2E4EC;
+      }
+
+      .rsb-count {
+        background: rgba(167, 139, 250, 0.16);
+        color: #A78BFA;
+      }
+
+      .rsb-current {
+        color: #9A9CB0;
+      }
+
+      .subject-chip {
+        background: #232433;
+        border-color: #303145;
+        color: #9A9CB0;
+
+        &:hover {
+          border-color: #6C5DD3;
+          background: #2A2B3E;
+          color: #A78BFA;
+        }
+
+        &.active {
+          background: #6C5DD3;
+          border-color: #6C5DD3;
+          color: #fff;
+        }
+      }
+    }
+
+    // 考试 / 随机练习逐题视图进度条与翻页栏
+    .exam-single-progress,
+    .exam-single-nav {
+      background: #1B1C28;
+      border-color: #2A2B3C;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+
+      .esp-top {
+        color: #9A9CB0;
+
+        strong {
+          color: #A78BFA;
+        }
+      }
+
+      .esp-answered {
+        background: rgba(167, 139, 250, 0.16);
+        color: #A78BFA;
+      }
+
+      .esp-track {
+        background: #2A2B3E;
+      }
+
+      .esp-hotkey-tip {
+        color: #7A7C8C;
+      }
+    }
   }
 
   #examCard {
@@ -321,6 +413,10 @@ html.dark {
       .score-meta {
         color: #9A9CB0;
       }
+    }
+
+    .question-grid .answer-status.is-current {
+      box-shadow: 0 0 0 2px #1B1C28, 0 0 0 4px #A78BFA;
     }
   }
 }
@@ -452,12 +548,27 @@ html.dark {
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 
     .logo-section {
+      border-bottom-color: #2A2B3C;
+
       .app-name {
         color: #E2E4EC;
       }
 
       .app-desc {
         color: #9A9CB0;
+      }
+
+      .contact-pill {
+        .contact-label {
+          color: #9A9CB0;
+        }
+
+        // 须匹配 scoped 组件的选择器层级以压过 data-v 属性权重
+        .contact-email {
+          color: #E2E4EC;
+          background: #232433;
+          border-color: #303145;
+        }
       }
     }
 
@@ -468,13 +579,6 @@ html.dark {
 
       .text {
         color: #C7C9D4;
-      }
-
-      // 须匹配 scoped 组件的选择器层级以压过 data-v 属性权重
-      .text.contact-email {
-        color: #E2E4EC;
-        background: #232433;
-        border-color: #303145;
       }
 
       .probe-line {

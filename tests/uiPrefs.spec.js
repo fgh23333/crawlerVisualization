@@ -9,6 +9,10 @@ import {
   DEFAULT_SHOW_ANSWER_KEY,
   getDefaultShowAnswer,
   setDefaultShowAnswer,
+  EXAM_SINGLE_VIEW_KEY,
+  getExamSingleView,
+  setExamSingleView,
+  clampQuestionIndex,
 } from '../src/utils/uiPrefs'
 
 // 字号档位：body 级 CSS zoom + qb_zoom 持久化；未设置 = 标准 1
@@ -90,5 +94,26 @@ describe('defaultShowAnswer 全局开关', () => {
     } finally {
       window.removeEventListener('qb:default-show-answer-change', handler)
     }
+  })
+})
+
+describe('逐题单题视图偏好与边界工具', () => {
+  it('getExamSingleView / setExamSingleView 默认关闭且正确持久化', () => {
+    expect(getExamSingleView()).toBe(false)
+    expect(setExamSingleView(true)).toBe(true)
+    expect(localStorage.getItem(EXAM_SINGLE_VIEW_KEY)).toBe('1')
+    expect(getExamSingleView()).toBe(true)
+    expect(setExamSingleView(false)).toBe(false)
+    expect(localStorage.getItem(EXAM_SINGLE_VIEW_KEY)).toBe('0')
+    expect(getExamSingleView()).toBe(false)
+  })
+
+  it('clampQuestionIndex 将题号安全夹紧到有效区间', () => {
+    expect(clampQuestionIndex(0, 0)).toBe(0)
+    expect(clampQuestionIndex(5, 0)).toBe(0)
+    expect(clampQuestionIndex(-3, 10)).toBe(0)
+    expect(clampQuestionIndex(4, 10)).toBe(4)
+    expect(clampQuestionIndex(99, 10)).toBe(9)
+    expect(clampQuestionIndex(NaN, 10)).toBe(0)
   })
 })

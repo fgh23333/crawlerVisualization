@@ -350,6 +350,7 @@ export function examTrend(examHistory, { lesson } = {}) {
     lesson: h.lesson,
     label: h.lesson === 'all' ? '全站随机' : (SUBJECT_LABELS[h.lesson] || h.lesson),
     paperId: h.paperId,
+    ...(Array.isArray(h.subjects) && h.subjects.length ? { subjects: h.subjects } : {}),
     score: h.score,
     total: h.total,
     rate: Math.round((h.score / h.total) * 1000) / 10

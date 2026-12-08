@@ -44,6 +44,11 @@
           <el-switch v-model="practiceMode" active-text="练习" inactive-text="" active-color="#6C5DD3"
             class="practice-switch">
           </el-switch>
+          <!--          逐题单题模式开关-->
+          <el-switch v-model="singleViewMode" active-text="逐题" inactive-text="" active-color="#6C5DD3"
+            title="逐题模式：每次仅展示一题，支持上一题/下一题翻页" class="practice-switch"
+            @change="onSingleViewToggle">
+          </el-switch>
           <!--          搜索框：弹性伸展但永不小于 140px——字号放大（body zoom）挤压布局时不再消失-->
           <el-input class="input" placeholder="搜题（回车以搜索）" v-model="searchWord" @change="search" @input="changeInput"
             clearable>
@@ -67,28 +72,86 @@
       <div v-if="showList == '' && onSearch">
         <el-empty description="搜索结果为空"></el-empty>
       </div>
-      <div class="questionCover" v-for="(item, i) in showList" :key="i" :id="'qcard-' + i"
-        @mouseenter="hoveredIndex = i" @mouseleave="hoveredIndex = null">
-        <QuestionItem
-          :question="item" :seq="i + 1"
-          :practice-mode="practiceMode"
-          :show-answer="showAnswers[i]"
-          :practice-result="practiceResults[i] || null"
-          :practice-answer="practiceAnswers[i]"
-          :is-fav="isFav(item)" :is-marked="isMarked(item)"
-          :is-favorites-view="$route.path === '/newHome/favorites'"
-          :subject-label="abbreviationSubjectList[item.abbreviationSubject]"
-          :ai-text="aiCollapsedMap[i] ? '' : (aiAnalyses[i] || '')"
-          :ai-loading="!!aiLoadingMap[i]"
-          :ai-available="aiStore.isSupported"
-          :practice-insight="jevInsights[i] || ''"
-          @toggle-answer="toggleAnswer(i)"
-          @toggle-fav="toggleFav(item, i)"
-          @toggle-mark="toggleMark(item)"
-          @submit-practice="val => submitPractice(i, val)"
-          @ask-ai="askAI(item, i)" />
-      </div>
-      <div class="bottomAlert" v-if="showList.length !== 0">--- 已经到底啦 ---</div>
+      <!-- 逐题模式：每次只渲染当前 1 题 + 进度条与上下题翻页栏 -->
+      <template v-if="singleViewMode && showList.length > 0">
+        <div class="single-nav-top">
+          <div class="single-progress-info">
+            <span class="single-counter">第 <strong>{{ activeSingleIndex + 1 }}</strong> / {{ showList.length }} 题</span>
+            <div class="single-progress-track">
+              <div class="single-progress-fill" :style="{ width: singleProgressPct }"></div>
+            </div>
+          </div>
+          <div class="single-jump">
+            <span>跳至</span>
+            <el-input v-model="jumpPageInput" size="small" class="jump-input" placeholder="题号"
+              @keyup.enter="jumpToSingleQuestion" />
+            <el-button size="small" plain @click="jumpToSingleQuestion">跳转</el-button>
+          </div>
+        </div>
+
+        <div class="questionCover single-card-wrap" :id="'qcard-' + activeSingleIndex">
+          <QuestionItem
+            :key="(activeSingleQuestion.id ?? '') + '-' + activeSingleIndex"
+            :question="activeSingleQuestion" :seq="activeSingleIndex + 1"
+            :practice-mode="practiceMode"
+            :show-answer="showAnswers[activeSingleIndex]"
+            :practice-result="practiceResults[activeSingleIndex] || null"
+            :practice-answer="practiceAnswers[activeSingleIndex]"
+            :is-fav="isFav(activeSingleQuestion)" :is-marked="isMarked(activeSingleQuestion)"
+            :is-favorites-view="$route.path === '/newHome/favorites'"
+            :subject-label="abbreviationSubjectList[activeSingleQuestion.abbreviationSubject]"
+            :ai-text="aiCollapsedMap[activeSingleIndex] ? '' : (aiAnalyses[activeSingleIndex] || '')"
+            :ai-loading="!!aiLoadingMap[activeSingleIndex]"
+            :ai-available="aiStore.isSupported"
+            :practice-insight="jevInsights[activeSingleIndex] || ''"
+            @toggle-answer="toggleAnswer(activeSingleIndex)"
+            @toggle-fav="toggleFav(activeSingleQuestion, activeSingleIndex)"
+            @toggle-mark="toggleMark(activeSingleQuestion)"
+            @submit-practice="val => submitPractice(activeSingleIndex, val)"
+            @ask-ai="askAI(activeSingleQuestion, activeSingleIndex)" />
+        </div>
+
+        <div class="single-nav-bottom">
+          <el-button class="nav-step-btn" :disabled="activeSingleIndex <= 0" @click="stepSingle(-1)">
+            ← 上一题
+          </el-button>
+          <div class="single-nav-center">
+            <el-button v-if="!practiceMode" size="small" plain type="primary"
+              @click="toggleAnswer(activeSingleIndex)">
+              {{ showAnswers[activeSingleIndex] ? '隐藏答案' : '显示答案' }}
+            </el-button>
+            <span class="single-hotkey-tip">快捷键：← / → 或 - / = 切题 · 0 切换答案</span>
+          </div>
+          <el-button type="primary" class="nav-step-btn"
+            :disabled="activeSingleIndex >= showList.length - 1" @click="stepSingle(1)">
+            下一题 →
+          </el-button>
+        </div>
+      </template>
+      <template v-else>
+        <div class="questionCover" v-for="(item, i) in showList" :key="i" :id="'qcard-' + i"
+          @mouseenter="hoveredIndex = i" @mouseleave="hoveredIndex = null">
+          <QuestionItem
+            :question="item" :seq="i + 1"
+            :practice-mode="practiceMode"
+            :show-answer="showAnswers[i]"
+            :practice-result="practiceResults[i] || null"
+            :practice-answer="practiceAnswers[i]"
+            :is-fav="isFav(item)" :is-marked="isMarked(item)"
+            :is-favorites-view="$route.path === '/newHome/favorites'"
+            :subject-label="abbreviationSubjectList[item.abbreviationSubject]"
+            :ai-text="aiCollapsedMap[i] ? '' : (aiAnalyses[i] || '')"
+            :ai-loading="!!aiLoadingMap[i]"
+            :ai-available="aiStore.isSupported"
+            :practice-insight="jevInsights[i] || ''"
+            @toggle-answer="toggleAnswer(i)"
+            @toggle-fav="toggleFav(item, i)"
+            @toggle-mark="toggleMark(item)"
+            @submit-practice="val => submitPractice(i, val)"
+            @ask-ai="askAI(item, i)" />
+        </div>
+        <div class="bottomAlert" v-if="showList.length !== 0">--- 已经到底啦 ---</div>
+      </template>
     </div>
   </div>
 </template>
@@ -108,7 +171,7 @@ import { listProgress } from '@/utils/statsAggregate'
 import { buildQuestionAnalysisPrompt } from '@/utils/builtinAI'
 import { sortWrongByDue, clampTimeMs, PRACTICE_TIME_MAX_MS } from '@/utils/mastery'
 import { isJevEnabled, askDecisions, buildWrongAnswerAnalysis, ERROR_CAUSE_LABELS } from '@/utils/jev'
-import { getDefaultShowAnswer } from '@/utils/uiPrefs'
+import { getDefaultShowAnswer, clampQuestionIndex } from '@/utils/uiPrefs'
 
 export default {
   components: { QuestionItem, Operation },
@@ -129,6 +192,9 @@ export default {
       onSearch: false,  //值为true表示显示搜索结果
       options: ['A', 'B', 'C', 'D', 'E'],
       practiceMode: false,
+      singleViewMode: false,
+      currentCardIdx: 0,
+      jumpPageInput: '',
       practiceAnswers: {},  // { index: answer }
       practiceResults: {},  // { index: { isCorrect, userAnswer } }
       answerFilter: '',  // 背题模式：按标准答案筛选（'正确'/'错误'/选项字母），空为不过滤
@@ -241,6 +307,17 @@ export default {
       if (!this.subjectShow.includes(this.lesson) || this.onSearch || !this.list.length) return null
       return listProgress(this.list, this.store.userRecords)
     },
+    // 逐题模式当前题号（安全夹紧到有效范围）
+    activeSingleIndex() {
+      return clampQuestionIndex(this.currentCardIdx, this.showList.length);
+    },
+    activeSingleQuestion() {
+      return this.showList[this.activeSingleIndex] || null;
+    },
+    singleProgressPct() {
+      if (!this.showList.length) return '0%';
+      return ((this.activeSingleIndex + 1) / this.showList.length * 100).toFixed(1) + '%';
+    },
     // 开关状态始终与 showAnswers 数组同步：
     // getter — 所有答案都显示时为 true
     // setter — 批量设置所有答案的显示/隐藏
@@ -318,6 +395,7 @@ export default {
             default:
               return
           }
+          this.currentCardIdx = 0;
           this.initShowAnswers();
         }
       }
@@ -348,6 +426,7 @@ export default {
       this.searchWord = ""
       this.onSearch = false
       this.answerFilter = ""
+      this.currentCardIdx = 0
       this.practiceAnswers = {}
       this.practiceResults = {}
       // 切换题库时中止旧任务并清空剖析状态（下标与旧列表的对应关系已失效）
@@ -363,6 +442,7 @@ export default {
     selectedTypes: {
       handler(newValue) {
         if (Array.isArray(newValue)) {
+          if (!this._restoringSession) this.currentCardIdx = 0;
           this.updateShowList();
           this.debouncedSaveSession();
         }
@@ -373,6 +453,7 @@ export default {
     subjectFocus: {
       handler(newValue) {
         if (Array.isArray(newValue)) {
+          if (!this._restoringSession) this.currentCardIdx = 0;
           this.updateShowList();
           this.debouncedSaveSession();
         }
@@ -381,6 +462,7 @@ export default {
     },
     // 监听背题答案筛选：与搜索/筛选共用重建路径
     answerFilter() {
+      if (!this._restoringSession) this.currentCardIdx = 0;
       if (this.onSearch) {
         this.search();
       } else {
@@ -520,6 +602,8 @@ export default {
         onSearch: this.onSearch,
         answerFilter: this.answerFilter,
         practiceMode: this.practiceMode,
+        singleViewMode: this.singleViewMode,
+        currentCardIdx: this.activeSingleIndex,
         practiceAnswers: this.practiceAnswers,
         practiceResults: this.practiceResults,
         showAllAnswers: this.showAllAnswers,
@@ -538,6 +622,7 @@ export default {
       const raw = localStorage.getItem(key);
       if (!raw) return;
       try {
+        this._restoringSession = true;
         const s = JSON.parse(raw);
         if (s.subjectFocus) this.subjectFocus = s.subjectFocus;
         if (s.answerFilter) this.answerFilter = s.answerFilter;
@@ -553,6 +638,8 @@ export default {
           }
         }
         if (typeof s.practiceMode === 'boolean') this.practiceMode = s.practiceMode;
+        if (typeof s.singleViewMode === 'boolean') this.singleViewMode = s.singleViewMode;
+        if (Number.isFinite(s.currentCardIdx)) this.currentCardIdx = Math.max(0, Math.trunc(s.currentCardIdx));
         if (s.practiceAnswers) this.practiceAnswers = s.practiceAnswers;
         if (s.practiceResults) this.practiceResults = s.practiceResults;
         if (typeof s.showAllAnswers === 'boolean') {
@@ -560,9 +647,11 @@ export default {
           this.saveViewedState();
         }
         this.$nextTick(() => {
-          if (s.scrollY) window.scrollTo({ top: s.scrollY, behavior: 'instant' });
+          this._restoringSession = false;
+          if (!this.singleViewMode && s.scrollY) window.scrollTo({ top: s.scrollY, behavior: 'instant' });
         });
       } catch (e) {
+        this._restoringSession = false;
         // ignore corrupt session
       }
     },
@@ -589,10 +678,61 @@ export default {
       this.saveViewedState();
       this.debouncedSaveSession();
     },
+    onSingleViewToggle(val) {
+      if (val) {
+        const top = this.getTopIndex();
+        if (top >= 0) this.currentCardIdx = top;
+      } else {
+        this.$nextTick(() => {
+          if (this.showList.length) this.goToQuestion(this.activeSingleIndex);
+        });
+      }
+      this.resetPracticeClock();
+      this.debouncedSaveSession();
+    },
+    stepSingle(delta) {
+      if (!this.showList.length) return;
+      this.currentCardIdx = clampQuestionIndex(this.activeSingleIndex + delta, this.showList.length);
+      this.resetPracticeClock();
+      this.debouncedSaveSession();
+    },
+    jumpToSingleQuestion() {
+      if (!this.showList.length) return;
+      const num = parseInt(String(this.jumpPageInput || '').trim(), 10);
+      if (!Number.isFinite(num) || num < 1 || num > this.showList.length) {
+        ElMessage.warning(`请输入 1 ~ ${this.showList.length} 之间的题号`);
+        return;
+      }
+      this.currentCardIdx = num - 1;
+      this.jumpPageInput = '';
+      this.resetPracticeClock();
+      this.debouncedSaveSession();
+    },
     handleHotkey(e) {
       const tag = e.target.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target.isContentEditable) return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.isContentEditable) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      // 逐题模式快捷键：左右箭头 / - / = 切题，0 / q 切换当前题答案
+      if (this.singleViewMode) {
+        if (!this.showList.length) return;
+        if (e.key === 'ArrowRight' || e.key === '=') {
+          e.preventDefault();
+          this.stepSingle(1);
+          return;
+        }
+        if (e.key === 'ArrowLeft' || e.key === '-') {
+          e.preventDefault();
+          this.stepSingle(-1);
+          return;
+        }
+        if (e.key === '0' || e.key === 'q' || e.key === 'Q') {
+          e.preventDefault();
+          this.toggleAnswer(this.activeSingleIndex);
+          return;
+        }
+        return;
+      }
 
       // q：切换鼠标悬浮题目的答案
       if (e.key === 'q' || e.key === 'Q') {
@@ -806,6 +946,7 @@ export default {
         this.updateShowList()
         this.onSearch = false
         this.currentIndex = -1
+        this.currentCardIdx = 0
       }
     },
     search() {
@@ -819,6 +960,7 @@ export default {
       this.showList = [...temp]
       this.onSearch = this.searchWord === "" ? false : true
       this.currentIndex = -1
+      this.currentCardIdx = 0
       this.debouncedSaveSession();
     }
   }
@@ -945,6 +1087,101 @@ export default {
       0px 1px 8px 0px rgba(230, 232, 240, 0.9);
   }
 
+  // 逐题模式：顶部进度跳转条 + 底部上下题导航栏
+  .single-nav-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    margin: 8px 34px 12px;
+    padding: 12px 18px;
+    background: #FFFFFF;
+    border: 1px solid #eceaf6;
+    border-radius: 16px;
+    box-shadow: 0 4px 14px rgba(108, 93, 211, 0.06);
+
+    .single-progress-info {
+      flex: 1 1 220px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .single-counter {
+      font-size: 14px;
+      color: #666;
+      white-space: nowrap;
+
+      strong {
+        color: #6C5DD3;
+        font-size: 16px;
+      }
+    }
+
+    .single-progress-track {
+      flex: 1;
+      height: 6px;
+      border-radius: 999px;
+      background: #EFEFF5;
+      overflow: hidden;
+      min-width: 80px;
+    }
+
+    .single-progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #8b7cf0, #6C5DD3);
+      transition: width 0.2s ease;
+    }
+
+    .single-jump {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: #777;
+
+      .jump-input {
+        width: 68px;
+      }
+    }
+  }
+
+  .single-nav-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    margin: 14px 34px 28px;
+    padding: 12px 18px;
+    background: #FFFFFF;
+    border: 1px solid #eceaf6;
+    border-radius: 16px;
+    box-shadow: 0 4px 14px rgba(108, 93, 211, 0.06);
+
+    .nav-step-btn {
+      min-width: 112px;
+      border-radius: 10px;
+      font-weight: 600;
+    }
+
+    .single-nav-center {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px 14px;
+    }
+
+    .single-hotkey-tip {
+      font-size: 12px;
+      color: #9A9CB0;
+    }
+  }
+
   .bottomAlert {
     color: #999;
     font-size: 16px;
@@ -988,6 +1225,16 @@ export default {
     .questionCover {
       margin: 10px 12px;
       padding: 10px 12px;
+    }
+
+    .single-nav-top,
+    .single-nav-bottom {
+      margin: 10px 12px;
+      padding: 10px 12px;
+
+      .single-hotkey-tip {
+        display: none;
+      }
     }
   }
 }

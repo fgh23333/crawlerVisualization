@@ -319,6 +319,18 @@ describe('WebMCP 7 个业务工具 execute 行为', () => {
     )
     expect(r3.path).toBe('/newHome/exam/Marx/3')
 
+    const rAll = parseMcpText(
+      await tools.get('navigate_to_view').execute({ view: 'exam', subject: 'all' })
+    )
+    expect(rAll.path).toBe('/newHome/exam/all/random')
+
+    const rCustom = parseMcpText(
+      await tools.get('navigate_to_view').execute({ view: 'exam', subject: 'all', subjects: ['Marx', 'CMH'] })
+    )
+    expect(rCustom.path).toBe('/newHome/exam/all/random?subjects=Marx,CMH')
+
+    expect((await tools.get('navigate_to_view').execute({ view: 'exam', subject: 'all', paperId: '1' })).isError).toBe(true)
+    expect((await tools.get('navigate_to_view').execute({ view: 'exam', subject: 'all', subjects: ['Unknown'] })).isError).toBe(true)
     expect((await tools.get('navigate_to_view').execute({ view: 'exam', subject: 'Marx', paperId: '99' })).isError).toBe(true)
     expect((await tools.get('navigate_to_view').execute({ view: 'questionList' })).isError).toBe(true)
   })

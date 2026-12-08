@@ -17,6 +17,8 @@ describe('功能性集成冒烟检查 (Functional Smoke)', () => {
       '/newHome',
       '/newHome/favorites',
       '/newHome/stats',
+      '/newHome/exam/all/random',
+      '/newHome/exam/Marx/1',
       '/newHome/about',
       '/newHome/chat',
       '/newHome/feedback',

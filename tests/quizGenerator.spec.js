@@ -3,7 +3,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // 不 vi.mock loadJson：vitest 对「Promise.all 里并发动态 import + vi.mock」的拦截存在竞态
 // （4 个 import('./loadJson') 只有第一个稳定命中 mock，其余走真实模块发真网络请求）。
 // 改为拦截 fetch 层，让 quizGenerator → loadJson → localStorage 缓存 → 加权抽样整条链路真实跑通。
-import generateQuiz, { weightedSample } from '../src/utils/quizGenerator'
+import generateQuiz, {
+  weightedSample,
+  RANDOM_SUBJECTS_KEY,
+  normalizeSubjectSelection,
+  sameSubjectSet,
+  getStoredRandomSubjects,
+  setStoredRandomSubjects,
+  formatSubjectSummary,
+} from '../src/utils/quizGenerator'
 
 // 题库桩：60 题，前 30 题 appearCount=1000（官方高频），后 30 题 appearCount=1
 // 对数压缩后权重比 ≈ (1+ln1001):(1+ln2) ≈ 7.9:1.7 ≈ 4.7:1
@@ -133,6 +141,64 @@ describe('quizGenerator 权重随机抽题', () => {
     } finally {
       fetchMock.mockImplementation(prev)
     }
+  })
+
+  it('自由选定科目（数组）：仅从所选科目抽题并按 id 去重，空数组返回空', async () => {
+    const cmhPool = [
+      makeQ('singleChoice_0', 1000), // 与 Marx 同 id，应去重
+      { id: 'cmh_pick_1', questionStem: '近代史独有', option: ['A', 'B', 'C', 'D'], answer: 'B', appearCount: 10 },
+    ]
+    const xiPool = [
+      { id: 'xi_excluded_1', questionStem: '习概未选不应出现', option: ['A', 'B', 'C', 'D'], answer: 'C', appearCount: 10 },
+    ]
+    const prev = fetchMock.getMockImplementation()
+    fetchMock.mockImplementation(async (input) => {
+      const s = String(input)
+      if (s.includes('/rewrite/CMH_singleChoice.json')) return { ok: true, json: async () => cmhPool }
+      if (s.includes('/rewrite/XiIntro_singleChoice.json')) return { ok: true, json: async () => xiPool }
+      return prev(input)
+    })
+    try {
+      const quiz = await generateQuiz(['Marx', 'CMH'], { single: 100, multiple: 0, blank: 0, trueFalse: 0 }, { weighted: false })
+      expect(quiz).toHaveLength(N + 1)
+      expect(quiz.some(q => q.id === 'cmh_pick_1' && q.abbreviationSubject === 'CMH')).toBe(true)
+      expect(quiz.some(q => q.id === 'xi_excluded_1')).toBe(false)
+      expect(new Set(quiz.map(q => q.id)).size).toBe(N + 1)
+
+      expect(await generateQuiz([], { single: 10, multiple: 0, blank: 0, trueFalse: 0 })).toEqual([])
+    } finally {
+      fetchMock.mockImplementation(prev)
+    }
+  })
+})
+
+describe('随机练习自由选科辅助函数', () => {
+  it('normalizeSubjectSelection 去重、过滤非法编码并保持九科标准顺序', () => {
+    expect(normalizeSubjectSelection(['CMH', 'Marx', 'Invalid', 'CMH'])).toEqual(['Marx', 'CMH'])
+    expect(normalizeSubjectSelection('ORH, Marx,  Foo')).toEqual(['Marx', 'ORH'])
+    expect(normalizeSubjectSelection(null)).toEqual([])
+  })
+
+  it('sameSubjectSet 顺序无关地判定科目集合是否一致', () => {
+    expect(sameSubjectSet(['CMH', 'Marx'], ['Marx', 'CMH'])).toBe(true)
+    expect(sameSubjectSet(['Marx'], ['Marx', 'CMH'])).toBe(false)
+  })
+
+  it('getStoredRandomSubjects / setStoredRandomSubjects 持久化与异常兜底', () => {
+    expect(getStoredRandomSubjects()).toHaveLength(9)
+    localStorage.setItem(RANDOM_SUBJECTS_KEY, '{broken')
+    expect(getStoredRandomSubjects()).toHaveLength(9)
+
+    expect(setStoredRandomSubjects([])).toEqual([])
+    expect(setStoredRandomSubjects(['XiIntro', 'Marx', 'Bad'])).toEqual(['Marx', 'XiIntro'])
+    expect(getStoredRandomSubjects()).toEqual(['Marx', 'XiIntro'])
+  })
+
+  it('formatSubjectSummary 按数量输出可读摘要', () => {
+    expect(formatSubjectSummary([])).toBe('未选科目')
+    expect(formatSubjectSummary(['Marx', 'CMH'])).toBe('马原、近代史')
+    expect(formatSubjectSummary(['Marx', 'CMH', 'Political', 'MaoIntro'])).toBe('马原、近代史 等 4 科')
+    expect(formatSubjectSummary(['Marx', 'CMH', 'Political', 'MaoIntro', 'XiIntro', 'SDH', 'NCH', 'CCPH', 'ORH'])).toBe('全站 9 科')
   })
 })
 

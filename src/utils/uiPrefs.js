@@ -74,3 +74,31 @@ export function setDefaultShowAnswer(val) {
   }
   return next
 }
+
+export const EXAM_SINGLE_VIEW_KEY = 'qb_exam_single_view'
+
+/** 读取模拟考试 / 随机练习「逐题」单题视图偏好（默认关闭） */
+export function getExamSingleView() {
+  try {
+    return localStorage.getItem(EXAM_SINGLE_VIEW_KEY) === '1'
+  } catch (e) {
+    return false
+  }
+}
+
+/** 写入模拟考试 / 随机练习「逐题」单题视图偏好 */
+export function setExamSingleView(val) {
+  const next = Boolean(val)
+  try {
+    localStorage.setItem(EXAM_SINGLE_VIEW_KEY, next ? '1' : '0')
+  } catch (e) { /* 隐私模式等存不进时静默 */ }
+  return next
+}
+
+/** 将题号下标安全夹紧到 [0, total - 1]（空列表或非法输入回落 0） */
+export function clampQuestionIndex(index, total) {
+  const len = Number.isFinite(total) ? Math.floor(total) : 0
+  if (len <= 0) return 0
+  const n = Number.isFinite(index) ? Math.trunc(index) : 0
+  return Math.min(Math.max(n, 0), len - 1)
+}

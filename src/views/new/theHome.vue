@@ -15,7 +15,7 @@
 
         <div class="group_7 home-highlights">
           <p class="home-line">
-            🤖 AI 助教检索教材答疑 · 🔥 高频加权随机抽题 · ⭐ 错题/收藏支持同步码备份
+            🤖 AI 助教检索教材答疑 · 🔥 自由选科权重随机练习 · ⭐ 错题/收藏支持同步码备份
           </p>
           <p class="home-line home-meta-line">
             <span>题库全部免费，从未授权任何形式收费，谨防受骗</span>
@@ -31,9 +31,9 @@
 
         <div class="home-quick-grid">
           <router-link to="/newHome/exam/all/random" class="home-quick-card primary">
-            <span class="hq-badge">全站抽题</span>
-            <div class="hq-title">全站随机刷题</div>
-            <div class="hq-desc">跨思政九科权重随机组卷，薄弱题优先强化</div>
+            <span class="hq-badge">自由选科</span>
+            <div class="hq-title">全站随机练习</div>
+            <div class="hq-desc">自由选定思政科目权重随机组卷，薄弱题优先强化</div>
           </router-link>
           <router-link to="/ncre3" class="home-quick-card">
             <span class="hq-badge">专业课</span>
