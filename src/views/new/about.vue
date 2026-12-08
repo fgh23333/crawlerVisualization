@@ -21,7 +21,7 @@
             <div class="content-section">
                 <div class="info-item">
                     <div class="label">关于项目</div>
-                    <div class="text">涵盖马原、思政、毛概、习概等九个思政科目，并内置计算机三级与计算机组成原理题库；支持全站随机练习（自由选科）、顺序练习、错题复习与端侧 AI 辅助。</div>
+                    <div class="text">涵盖马原、思政、毛概、习概等九个思政科目，并内置计算机三级与计算机组成原理题库；支持随机练习（自由选科）、顺序练习、错题复习与端侧 AI 辅助。</div>
                 </div>
 
                 <div class="info-item">

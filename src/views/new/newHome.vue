@@ -17,7 +17,7 @@
                     :class="{ active: $route.name === 'examView' && ($route.params.lesson === 'all' || $route.params.id === 'random') }"
                     @click="isMobile && (isCollapsed = true)">
                     <el-icon :size="18"><Refresh /></el-icon>
-                    <span>全站随机练习</span>
+                    <span>随机练习</span>
                 </router-link>
                 <el-menu class="el-menu-vertical-demo" :unique-opened="true" :default-active="activeMenu" active-text-color="#8174D6" :router="true" @open="handleMenuToggle" @close="handleMenuToggle">
                     <el-sub-menu v-for="(item, i) in list" :key="i" :index="list[i].src">
@@ -599,7 +599,7 @@ export default {
             mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
         }
 
-        // 全站随机练习独立入口（置顶在九科菜单上方）
+        // 随机练习独立入口（置顶在九科菜单上方）
         .all-random-entry {
             display: flex;
             align-items: center;

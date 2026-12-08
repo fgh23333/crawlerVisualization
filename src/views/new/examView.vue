@@ -8,7 +8,7 @@
             </template>
             <template v-slot:middle>
                 <div class="paperTitle">
-                    <span v-if="isRandomMode">全站随机练习</span>
+                    <span v-if="isRandomMode">随机练习</span>
                     <template v-else>
                         <span>{{ lesson }} - 试卷 {{ seq }}</span>
                     </template>
@@ -40,7 +40,7 @@
                 </div>
             </template>
         </topBar>
-        <!-- 全站随机练习科目自由选择栏：支持单科/多科/全站灵活组合 -->
+        <!-- 随机练习科目自由选择栏：支持单科/多科/全站灵活组合 -->
         <div v-if="isRandomMode" class="random-subject-bar">
             <div class="rsb-header">
                 <div class="rsb-title-wrap">
@@ -447,7 +447,7 @@ export default {
             }
             clearExamSnapshot();
             setStoredRandomSubjects(nextSubjects);
-            // 兼容路由（/exam/:lesson/random）或带 ?subjects 参数时切回统一的全站随机练习路径
+            // 兼容路由（/exam/:lesson/random）或带 ?subjects 参数时切回统一的随机练习路径
             if (this.$route.params.lesson !== 'all' || this.$route.query.subjects !== undefined) {
                 this.store.answerList = [];
                 this.refreshingRandom = true;
@@ -523,8 +523,8 @@ export default {
             // Sync value with route
             if (isRandom) {
                 this.value = 'random';
-                this.paper = '全站随机练习';
-                this.lesson = '全站随机练习';
+                this.paper = '随机练习';
+                this.lesson = '随机练习';
                 const initialSubjects = this.resolveInitialSubjects(route, subjectsOverride);
                 this.activeSubjects = initialSubjects;
                 this.draftSubjects = [...initialSubjects];
@@ -706,7 +706,7 @@ export default {
         }
     }
 
-    // 全站随机练习科目自由选择条
+    // 随机练习科目自由选择条
     .random-subject-bar {
         background: #ffffff;
         border: 1px solid #e0dcf2;

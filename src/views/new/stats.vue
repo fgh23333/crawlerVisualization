@@ -61,7 +61,7 @@
                     <text v-for="(xl, i) in trendGeom.xlabels" :key="'x' + i" :x="xl.x" :y="trendGeom.H - 10"
                         text-anchor="middle" class="axis-text">{{ xl.text }}</text>
                 </svg>
-                <el-empty v-else description="还没有考试记录，去侧栏「顺序练习」或「全站随机练习」考一场吧" :image-size="80" />
+                <el-empty v-else description="还没有考试记录，去侧栏「顺序练习」或「随机练习」考一场吧" :image-size="80" />
                 <div v-if="trend.summary.count" class="trend-summary">
                     共 {{ trend.summary.count }} 场 · 平均得分率 {{ trend.summary.avgRate }}%
                     <span v-if="trendTruncated" class="muted">（仅展示最近 {{ trendGeom.coords.length }} 场）</span>
