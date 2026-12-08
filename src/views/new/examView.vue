@@ -1,5 +1,5 @@
 <template>
-    <div id="examView">
+    <div id="examView" :class="{ 'is-single-mode': singleViewMode }">
         <topBar>
             <template v-slot:left>
                 <div class="goBack">
@@ -8,7 +8,7 @@
             </template>
             <template v-slot:middle>
                 <div class="paperTitle">
-                    <span v-if="isRandomMode">全站随机练习</span>
+                    <span v-if="isRandomMode">随机练习</span>
                     <template v-else>
                         <span>{{ lesson }} - 试卷 {{ seq }}</span>
                     </template>
@@ -40,7 +40,7 @@
                 </div>
             </template>
         </topBar>
-        <!-- 全站随机练习科目自由选择栏：支持单科/多科/全站灵活组合 -->
+        <!-- 随机练习科目自由选择栏：支持单科/多科/全站灵活组合 -->
         <div v-if="isRandomMode" class="random-subject-bar">
             <div class="rsb-header">
                 <div class="rsb-title-wrap">
@@ -88,10 +88,12 @@
                                 <div class="esp-fill" :style="{ width: singleProgressPct }"></div>
                             </div>
                         </div>
-                        <examCard :question="currentSingleQuestion"
-                            :key="(currentSingleQuestion.id ?? '') + '-' + activeSingleIndex"
-                            :seq="activeSingleIndex" :examStatus="examStatus" :showSubject="isRandomMode">
-                        </examCard>
+                        <div class="exam-single-stage">
+                            <examCard :question="currentSingleQuestion"
+                                :key="(currentSingleQuestion.id ?? '') + '-' + activeSingleIndex"
+                                :seq="activeSingleIndex" :examStatus="examStatus" :showSubject="isRandomMode">
+                            </examCard>
+                        </div>
                         <div class="exam-single-nav">
                             <el-button class="nav-step-btn" :disabled="activeSingleIndex <= 0" @click="stepExamSingle(-1)">
                                 ← 上一题
@@ -447,7 +449,7 @@ export default {
             }
             clearExamSnapshot();
             setStoredRandomSubjects(nextSubjects);
-            // 兼容路由（/exam/:lesson/random）或带 ?subjects 参数时切回统一的全站随机练习路径
+            // 兼容路由（/exam/:lesson/random）或带 ?subjects 参数时切回统一的随机练习路径
             if (this.$route.params.lesson !== 'all' || this.$route.query.subjects !== undefined) {
                 this.store.answerList = [];
                 this.refreshingRandom = true;
@@ -523,8 +525,8 @@ export default {
             // Sync value with route
             if (isRandom) {
                 this.value = 'random';
-                this.paper = '全站随机练习';
-                this.lesson = '全站随机练习';
+                this.paper = '随机练习';
+                this.lesson = '随机练习';
                 const initialSubjects = this.resolveInitialSubjects(route, subjectsOverride);
                 this.activeSubjects = initialSubjects;
                 this.draftSubjects = [...initialSubjects];
@@ -634,8 +636,8 @@ export default {
 
     .goBack {
         text-align: left;
-        font-size: 32px;
-        margin: 0 50px;
+        font-size: 28px;
+        margin: 0 8px 0 20px;
         display: inline-flex;
         align-items: center;
 
@@ -670,17 +672,23 @@ export default {
         display: flex;
         align-items: center;
         justify-content: flex-end;
-        flex-wrap: wrap;
-        gap: 8px 12px;
-        padding: 8px 20px 8px 0;
+        flex-wrap: nowrap;
+        gap: 8px 10px;
+        height: 100%;
+        padding: 8px 14px 8px 0;
         line-height: normal;
 
-        .el-switch {
+        .el-switch,
+        .el-select {
+            flex-shrink: 0;
+            white-space: nowrap;
             margin-right: 0;
         }
 
         .refresh-random-btn {
             min-height: 32px;
+            flex-shrink: 0;
+            white-space: nowrap;
         }
 
         .exam-timer {
@@ -690,10 +698,12 @@ export default {
             border-radius: 20px;
             font-size: 16px;
             font-weight: 600;
-            display: flex;
+            display: inline-flex;
             align-items: center;
             gap: 6px;
             letter-spacing: 1px;
+            white-space: nowrap;
+            flex-shrink: 0;
 
             i {
                 font-size: 18px;
@@ -706,7 +716,7 @@ export default {
         }
     }
 
-    // 全站随机练习科目自由选择条
+    // 随机练习科目自由选择条
     .random-subject-bar {
         background: #ffffff;
         border: 1px solid #e0dcf2;
@@ -882,10 +892,134 @@ export default {
         }
     }
 
+    // 顶栏改为自适应分布，给右侧控制条与计时器留足单行空间
+    #topBar .el-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: nowrap;
+
+        > .el-col:first-child {
+            flex: 0 0 auto;
+            max-width: none;
+        }
+
+        > .el-col:nth-child(2) {
+            flex: 0 1 auto;
+            max-width: none;
+            min-width: 0;
+        }
+
+        > .el-col:last-child {
+            flex: 1 1 auto;
+            max-width: none;
+            min-width: 0;
+        }
+    }
+
+    #topBar .paperTitle {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        padding: 0 10px;
+        font-weight: 600;
+    }
+
     // 顶栏随控件换行自适应，平板/窄屏不被 60px 固定行高裁切
     #topBar .grid-content {
         height: auto;
         min-height: 60px;
+    }
+}
+
+// 桌面端逐题模式：撑满视口高度，避免整页上下滚动
+@media (min-width: 992px) {
+    #examView.is-single-mode {
+        height: 100%;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+
+        #topBar {
+            flex-shrink: 0;
+
+            .el-row {
+                margin-bottom: 6px;
+            }
+        }
+
+        .random-subject-bar {
+            flex-shrink: 0;
+            margin: 0 20px 8px;
+            padding: 10px 16px;
+
+            .rsb-header {
+                margin-bottom: 6px;
+            }
+        }
+
+        .exam-body {
+            flex: 1;
+            min-height: 0;
+            overflow: hidden;
+            padding-bottom: 14px;
+
+            > .el-col {
+                height: 100%;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+            }
+
+            .grid-content:not(.examRecord) {
+                flex: 1;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+            }
+        }
+
+        .exam-single-progress {
+            flex-shrink: 0;
+            margin: 0 20px 10px;
+            padding: 10px 18px;
+        }
+
+        .exam-single-stage {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+
+            #examCard {
+                flex: 1;
+                margin: 0 20px;
+                box-sizing: border-box;
+            }
+        }
+
+        .exam-single-nav {
+            flex-shrink: 0;
+            margin: 10px 20px 0;
+            padding: 10px 18px;
+        }
+
+        .examRecord {
+            position: static;
+            height: 100%;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+
+            #examRecord {
+                flex: 1;
+                height: auto;
+                min-height: 0;
+                margin: 0;
+                box-sizing: border-box;
+            }
+        }
     }
 }
 
@@ -909,6 +1043,17 @@ export default {
 
         #topBar .el-row {
             row-gap: 4px;
+            flex-wrap: wrap;
+
+            > .el-col:last-child {
+                flex: 1 1 100%;
+            }
+        }
+
+        .top-controls {
+            flex-wrap: wrap;
+            justify-content: flex-start;
+            padding: 6px 12px;
         }
 
         .examRecord {

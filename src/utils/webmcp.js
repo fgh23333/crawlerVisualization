@@ -457,7 +457,7 @@ export function createWebMcpTools(deps = {}) {
           subject: {
             type: 'string',
             enum: [...SUBJECT_CODES, 'all'],
-            description: '当 view 为 questionList（九科之一）或 exam（九科之一或 "all" 全站随机练习）时必传的科目编码',
+            description: '当 view 为 questionList（九科之一）或 exam（九科之一或 "all" 随机练习）时必传的科目编码',
           },
           subjects: {
             type: 'array',
@@ -500,7 +500,7 @@ export function createWebMcpTools(deps = {}) {
           const paperId = args.paperId === undefined ? 'random' : String(args.paperId).trim()
           if (subject === 'all') {
             if (paperId !== 'random') {
-              return toMcpResult({ error: '全站随机练习（subject="all"）仅支持 paperId 为 "random"' }, true)
+              return toMcpResult({ error: '随机练习（subject="all"）仅支持 paperId 为 "random"' }, true)
             }
             let query = ''
             if (Array.isArray(args.subjects)) {

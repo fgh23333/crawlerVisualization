@@ -10,7 +10,7 @@
       </div>
       <div class="flex-col self-start group_4">
         <div class="group_6">
-          <span class="text_8">第三方非官方刷题平台，仅供海大学生复习备考</span>
+          <span class="text_8">第三方镜像题库，仅供海大学生复习备考</span>
         </div>
 
         <div class="group_7 home-highlights">
@@ -32,7 +32,7 @@
         <div class="home-quick-grid">
           <router-link to="/newHome/exam/all/random" class="home-quick-card primary">
             <span class="hq-badge">自由选科</span>
-            <div class="hq-title">全站随机练习</div>
+            <div class="hq-title">随机练习</div>
             <div class="hq-desc">自由选定思政科目权重随机组卷，薄弱题优先强化</div>
           </router-link>
           <router-link to="/ncre3" class="home-quick-card">
