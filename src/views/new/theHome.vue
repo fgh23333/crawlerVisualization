@@ -10,7 +10,7 @@
       </div>
       <div class="flex-col self-start group_4">
         <div class="group_6">
-          <span class="text_8">第三方非官方整理，仅供海大学生复习备考</span>
+          <span class="text_8">第三方镜像题库，仅供海大学生复习备考</span>
         </div>
 
         <div class="group_7 home-highlights">
