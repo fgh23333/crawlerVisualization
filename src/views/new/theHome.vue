@@ -6,11 +6,11 @@
   <div class="flex-col self-start group_3">
     <div class="group_2">
       <div class="group_5">
-        <span class="self-start text_6">HELLO...</span>
+        <span class="self-start text_6">上海海洋大学马院题库</span>
       </div>
       <div class="flex-col self-start group_4">
         <div class="group_6">
-          <span class="text_8">这是一个第三方题库，仅供海大学生复习备考</span>
+          <span class="text_8">第三方非官方刷题平台，仅供海大学生复习备考</span>
         </div>
 
         <div class="group_7 home-highlights">
@@ -108,11 +108,12 @@ a:active {
 
 .text_6 {
   color: #6c5dd3;
-  font-size: clamp(40px, 4.6vw, 60px);
+  font-size: clamp(32px, 3.8vw, 50px);
   font-family: HarmonyOSSansSC;
   font-weight: 900;
-  line-height: 1.1;
-  letter-spacing: 6px;
+  line-height: 1.15;
+  letter-spacing: 3px;
+  text-align: left;
 }
 
 .group_4 {
@@ -122,10 +123,10 @@ a:active {
 
 .text_8 {
   color: #5f89d3;
-  font-size: clamp(24px, 2.8vw, 36px);
+  font-size: clamp(20px, 2.3vw, 30px);
   font-family: HarmonyOSSansSC;
   font-weight: 900;
-  line-height: 1.3;
+  line-height: 1.35;
   letter-spacing: 1px;
   text-align: left;
 }
@@ -267,12 +268,12 @@ a:active {
   }
 
   .text_6 {
-    font-size: 38px;
-    letter-spacing: 4px;
+    font-size: 28px;
+    letter-spacing: 2px;
   }
 
   .text_8 {
-    font-size: 24px;
+    font-size: 20px;
   }
 
   .home-highlights .home-line {
