@@ -279,12 +279,16 @@ describe('examTrend 考试趋势', () => {
     expect(examTrend(null).summary.avgRate).toBeNull()
   })
 
-  it('全站随机（lesson=all）映射为「全站随机」', () => {
+  it('全站随机（lesson=all）映射为「全站随机」，并透传自选科目列表', () => {
     const { points } = examTrend([
       { kind: 'sizheng', lesson: 'all', paperId: 'random', score: 45, total: 60, ts: 6000 },
+      { kind: 'sizheng', lesson: 'all', paperId: 'random', subjects: ['Marx', 'CMH'], score: 50, total: 60, ts: 7000 },
     ])
-    expect(points).toHaveLength(1)
+    expect(points).toHaveLength(2)
     expect(points[0].label).toBe('全站随机')
+    expect(points[0].subjects).toBeUndefined()
+    expect(points[1].label).toBe('全站随机')
+    expect(points[1].subjects).toEqual(['Marx', 'CMH'])
   })
 })
 

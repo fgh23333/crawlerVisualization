@@ -456,8 +456,13 @@ export function createWebMcpTools(deps = {}) {
           },
           subject: {
             type: 'string',
-            enum: SUBJECT_CODES,
-            description: '当 view 为 questionList 或 exam 时必传的科目编码',
+            enum: [...SUBJECT_CODES, 'all'],
+            description: '当 view 为 questionList（九科之一）或 exam（九科之一或 "all" 全站随机练习）时必传的科目编码',
+          },
+          subjects: {
+            type: 'array',
+            items: { type: 'string', enum: SUBJECT_CODES },
+            description: '可选：当 view 为 exam 且 subject 为 "all" 时自由指定的科目列表',
           },
           questionType: {
             type: 'string',
@@ -489,18 +494,35 @@ export function createWebMcpTools(deps = {}) {
           targetPath = `/newHome/${qType}/${subject}`
         } else if (view === 'exam') {
           const subject = String(args.subject || '')
-          if (!SUBJECT_CODES.includes(subject)) {
-            return toMcpResult({ error: `exam 视图需要有效的 subject（可选：${SUBJECT_CODES.join(', ')}）` }, true)
+          if (subject !== 'all' && !SUBJECT_CODES.includes(subject)) {
+            return toMcpResult({ error: `exam 视图需要有效的 subject（可选：${SUBJECT_CODES.join(', ')}, all）` }, true)
           }
           const paperId = args.paperId === undefined ? 'random' : String(args.paperId).trim()
-          const maxPapers = EXAM_PAPER_COUNTS[subject] || 0
-          if (paperId !== 'random') {
-            const num = Number(paperId)
-            if (!Number.isInteger(num) || num < 1 || num > maxPapers) {
-              return toMcpResult({ error: `科目 ${subject} 的 paperId 须为 "random" 或 1..${maxPapers}` }, true)
+          if (subject === 'all') {
+            if (paperId !== 'random') {
+              return toMcpResult({ error: '全站随机练习（subject="all"）仅支持 paperId 为 "random"' }, true)
             }
+            let query = ''
+            if (Array.isArray(args.subjects)) {
+              const valid = [...new Set(args.subjects.map(s => String(s || '').trim()).filter(s => SUBJECT_CODES.includes(s)))]
+              if (valid.length === 0) {
+                return toMcpResult({ error: `subjects 需至少包含一个有效科目（可选：${SUBJECT_CODES.join(', ')}）` }, true)
+              }
+              if (valid.length < SUBJECT_CODES.length) {
+                query = `?subjects=${valid.join(',')}`
+              }
+            }
+            targetPath = `/newHome/exam/all/random${query}`
+          } else {
+            const maxPapers = EXAM_PAPER_COUNTS[subject] || 0
+            if (paperId !== 'random') {
+              const num = Number(paperId)
+              if (!Number.isInteger(num) || num < 1 || num > maxPapers) {
+                return toMcpResult({ error: `科目 ${subject} 的 paperId 须为 "random" 或 1..${maxPapers}` }, true)
+              }
+            }
+            targetPath = `/newHome/exam/${subject}/${paperId}`
           }
-          targetPath = `/newHome/exam/${subject}/${paperId}`
         }
 
         if (!targetPath) {

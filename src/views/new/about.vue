@@ -2,21 +2,42 @@
     <div id="aboutUs">
         <div class="info-card">
             <div class="logo-section">
-                <img src="@/assets/logo.png" alt="Logo" class="app-logo">
-                <div class="logo-text">
-                    <h1 class="app-name">思政题库</h1>
-                    <p class="app-desc">高效复习 · 轻松备考</p>
+                <div class="logo-brand">
+                    <img src="@/assets/logo.png" alt="Logo" class="app-logo">
+                    <div class="logo-text">
+                        <h1 class="app-name">思政题库</h1>
+                        <p class="app-desc">高效复习 · 轻松备考</p>
+                    </div>
+                </div>
+                <div class="contact-pill">
+                    <span class="contact-label">联系我们</span>
+                    <span class="contact-email">
+                        <el-icon class="el-icon-message"><Message /></el-icon>
+                        <span>info@635262140.xyz</span>
+                    </span>
                 </div>
             </div>
 
             <div class="content-section">
                 <div class="info-item">
-                    <div class="label">数据同步</div>
-                    <div class="text">跨设备同步收藏夹、错题本、标记和学习记录。</div>
-                     <div class="text">⚠️ 本站无需登录、没有云端账号：错题和收藏仅保存在当前浏览器（当前域名）的本地存储中。换浏览器/设备/域名、使用无痕模式、清除站点数据或浏览器自动清理后，数据都会丢失且无法找回。请定期「生成同步码」备份，需要时「导入同步码」恢复。</div>
+                    <div class="label">关于项目</div>
+                    <div class="text">涵盖马原、思政、毛概、习概等九个思政科目，并内置计算机三级与计算机组成原理题库；支持全站随机练习（自由选科）、顺序练习、错题复习与端侧 AI 辅助。</div>
+                </div>
+
+                <div class="info-item">
+                    <div class="label">数据同步（仅存本机）</div>
+                    <div class="text">⚠️ 本站无云端账号，错题、收藏与记录仅保存在当前浏览器（当前域名）本地存储中。换设备/浏览器/域名、无痕模式或清缓存都会丢失数据，请定期备份或跨设备同步。</div>
                     <div class="sync-actions">
                         <el-button type="primary" size="small" @click="showExportDialog">生成同步码</el-button>
                         <el-button type="success" size="small" @click="showImportDialog">导入同步码</el-button>
+                    </div>
+                </div>
+
+                <div class="info-item">
+                    <div class="label">匿名错题统计共享</div>
+                    <div class="text">默认开启。仅上送每题「作答 / 答错」次数，用于汇总全站高频错题；不含题目内容与任何个人信息，关闭立即生效且丢弃未上送数据。</div>
+                    <div class="sync-actions">
+                        <el-switch v-model="statsEnabled" active-text="参与共享" inactive-text="已关闭" active-color="#6C5DD3" @change="onStatsToggle" />
                     </div>
                 </div>
 
@@ -27,7 +48,7 @@
 
                 <div class="info-item">
                     <div class="label">端侧决策引擎（Chrome 157+ · 预留）</div>
-                    <div class="text">Chrome Decisions API 浏览器本地决策：零上送、免费不限量。当前引擎尚未支持中文，错因分析仍走云端通道；待中文覆盖后本机可直接启用。</div>
+                    <div class="text">Chrome Decisions API 浏览器本地决策：零上送、免费不限量。当前尚未支持中文，错因分析暂走云端通道；待中文覆盖后本机可直接启用。</div>
                     <div class="sync-actions">
                         <el-tag v-if="!engineApi" type="info" size="small">未接入 · 需 Chrome 157+</el-tag>
                         <template v-else>
@@ -43,7 +64,7 @@
 
                 <div class="info-item">
                     <div class="label">WebMCP 浏览器代理接口</div>
-                    <div class="text">通过 WebMCP（document.modelContext / navigator.modelContext）向支持该标准的浏览器 AI 助手暴露搜题、学习统计、错题查询、页面导航、收藏标记与界面偏好等 7 个结构化工具；不支持的浏览器自动静默跳过。</div>
+                    <div class="text">向支持 WebMCP（document / navigator.modelContext）的浏览器 AI 助手暴露搜题、统计、错题、导航、收藏与偏好 7 个结构化工具；不支持时静默跳过。</div>
                     <div class="sync-actions">
                         <el-tag v-if="webmcp.supported" type="success" size="small">已接入 · {{ webmcp.surface }}.modelContext（{{ webmcp.registeredCount }} 个工具）</el-tag>
                         <el-tag v-else type="info" size="small">未接入 · 需开启浏览器 WebMCP 支持</el-tag>
@@ -51,29 +72,8 @@
                             自测工具调用
                         </el-button>
                     </div>
-                    <div class="text probe-line">已声明工具：{{ webmcp.availableTools.map(t => t.name).join(' · ') }}</div>
+                    <div class="text probe-line tools-line">已声明工具：{{ webmcp.availableTools.map(t => t.name).join(' · ') }}</div>
                     <div v-if="webmcpResult" class="text probe-line">{{ webmcpResult }}</div>
-                </div>
-
-                <div class="info-item">
-                    <div class="label">匿名错题统计共享</div>
-                    <div class="text">默认开启。仅上送每题「作答 / 答错」次数（如某题作答 3 次错 2 次），用于汇总全站高频错题；不含题目内容与任何个人信息，关闭立即生效且丢弃未上送数据。</div>
-                    <div class="sync-actions">
-                        <el-switch v-model="statsEnabled" active-text="参与共享" inactive-text="已关闭" active-color="#6C5DD3" @change="onStatsToggle" />
-                    </div>
-                </div>
-
-                <div class="info-item">
-                    <div class="label">关于项目</div>
-                    <div class="text">本项目致力于为广大学生提供一个便捷、高效的刷题平台，涵盖马原、思政、毛概、习概等九个思政科目，并内置计算机三级与计算机组成原理题库；支持全站随机抽题、模拟考试、错题复习与端侧 AI 辅助。</div>
-                </div>
-
-                <div class="info-item">
-                    <div class="label">联系我们</div>
-                    <div class="text contact-email">
-                        <el-icon class="el-icon-message"><Message /></el-icon>
-                        <span>info@635262140.xyz</span>
-                    </div>
                 </div>
             </div>
 
@@ -286,18 +286,22 @@ export default {
 
 <style lang="scss" scoped>
 #aboutUs {
+    width: 100%;
+    min-height: calc(100dvh / var(--app-zoom, 1));
+    box-sizing: border-box;
+    padding: 16px 24px;
     display: flex;
     justify-content: center;
-    align-items: flex-start;
-    margin-top: 3vh;
+    align-items: center;
 
     .info-card {
-        width: 680px;
-        max-width: calc(100vw - 48px);
+        width: 100%;
+        max-width: 1080px;
+        box-sizing: border-box;
         background-color: #FFFFFF;
         border-radius: 20px;
         box-shadow: 0 10px 30px rgba(108, 93, 211, 0.1);
-        padding: 28px 32px;
+        padding: 20px 28px 16px;
         font-family: 'HarmonyOS Sans SC', '思源黑体', sans-serif;
         text-align: center;
         animation: fadeInUp 0.5s ease-out forwards;
@@ -307,64 +311,88 @@ export default {
         .logo-section {
             display: flex;
             align-items: center;
-            justify-content: center;
-            gap: 16px;
-            margin-bottom: 20px;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 12px 16px;
+            padding-bottom: 14px;
+            margin-bottom: 16px;
+            border-bottom: 1px solid #f0eff6;
+
+            .logo-brand {
+                display: flex;
+                align-items: center;
+                gap: 14px;
+                text-align: left;
+            }
 
             .app-logo {
-                width: 56px;
-                height: 56px;
-                border-radius: 14px;
+                width: 48px;
+                height: 48px;
+                border-radius: 12px;
                 box-shadow: 0 4px 12px rgba(0,0,0,0.1);
             }
 
             .app-name {
-                font-size: 24px;
+                font-size: 22px;
                 font-weight: bold;
                 color: #333;
-                margin: 0 0 4px;
+                margin: 0 0 2px;
+                line-height: 1.2;
             }
 
             .app-desc {
-                font-size: 14px;
+                font-size: 13px;
                 color: #888;
                 margin: 0;
+            }
+
+            .contact-pill {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+
+                .contact-label {
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: #888;
+                }
+
+                .contact-email {
+                    font-size: 13px;
+                    color: #333;
+                    font-weight: 500;
+                    font-family: monospace;
+                    background: #f5f5f5;
+                    border: 1px solid #eaeaf2;
+                    padding: 5px 11px;
+                    border-radius: 8px;
+                    display: inline-flex;
+                    align-items: center;
+                    gap: 6px;
+                }
             }
         }
 
         .content-section {
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: 16px 24px;
             text-align: left;
 
             .info-item {
                 .label {
-                    font-size: 13px;
+                    font-size: 12.5px;
                     color: #6C5DD3;
                     font-weight: bold;
-                    margin-bottom: 6px;
+                    margin-bottom: 5px;
                     text-transform: uppercase;
-                    letter-spacing: 1px;
+                    letter-spacing: 0.8px;
                 }
 
                 .text {
-                    font-size: 14px;
+                    font-size: 13px;
                     color: #555;
-                    line-height: 1.6;
-
-                    &.contact-email {
-                        color: #333;
-                        font-weight: 500;
-                        font-family: monospace;
-                        background: #f5f5f5;
-                        border: 1px solid #eaeaf2;
-                        padding: 6px 12px;
-                        border-radius: 8px;
-                        display: inline-flex;
-                        align-items: center;
-                        gap: 6px;
-                    }
+                    line-height: 1.55;
                 }
 
                 .sync-actions {
@@ -377,15 +405,20 @@ export default {
 
                 .probe-line {
                     margin-top: 6px;
-                    font-size: 13px;
+                    font-size: 12px;
                     color: #888;
+                    line-height: 1.45;
+                }
+
+                .tools-line {
+                    word-break: break-word;
                 }
             }
         }
 
         .footer {
-            margin-top: 20px;
-            padding-top: 14px;
+            margin-top: 14px;
+            padding-top: 10px;
             border-top: 1px solid #eee;
             color: #999;
             font-size: 12px;
@@ -393,8 +426,23 @@ export default {
     }
 }
 
-// 窄屏退回单列，保持可读
+// 平板退回两列，窄屏退回单列，保持可读
+@media (max-width: 960px) {
+    #aboutUs .info-card .content-section {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 640px) {
+    #aboutUs {
+        padding: 12px 14px;
+        align-items: flex-start;
+    }
+
+    #aboutUs .info-card {
+        padding: 18px 18px 14px;
+    }
+
     #aboutUs .info-card .content-section {
         grid-template-columns: 1fr;
     }

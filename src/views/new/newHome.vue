@@ -14,12 +14,12 @@
             </router-link>
             <div class="nav" ref="nav">
                 <router-link to="/newHome/exam/all/random" class="all-random-entry"
-                    :class="{ active: $route.path === '/newHome/exam/all/random' }"
+                    :class="{ active: $route.name === 'examView' && ($route.params.lesson === 'all' || $route.params.id === 'random') }"
                     @click="isMobile && (isCollapsed = true)">
                     <el-icon :size="18"><Refresh /></el-icon>
-                    <span>全站随机抽题</span>
+                    <span>全站随机练习</span>
                 </router-link>
-                <el-menu class="el-menu-vertical-demo" :unique-opened="true" active-text-color="#8174D6" :router="true" @open="handleMenuToggle" @close="handleMenuToggle">
+                <el-menu class="el-menu-vertical-demo" :unique-opened="true" :default-active="activeMenu" active-text-color="#8174D6" :router="true" @open="handleMenuToggle" @close="handleMenuToggle">
                     <el-sub-menu v-for="(item, i) in list" :key="i" :index="list[i].src">
                         <template #title>
                             <img :src="list[i].icon" class="menuIcon">
@@ -31,8 +31,7 @@
                             <el-menu-item class="option" :index="'/newHome/singleChoice/' + list[i].src">单选题</el-menu-item>
                             <el-menu-item class="option" :index="'/newHome/multipleChoice/' + list[i].src">多选题</el-menu-item>
                             <el-menu-item class="option" :index="'/newHome/fillingBlank/' + list[i].src">填空题</el-menu-item>
-                            <el-menu-item class="option" :index="'/newHome/exam/' + list[i].src + '/1'">在线练习</el-menu-item>
-                            <el-menu-item class="option" :index="'/newHome/exam/' + list[i].src + '/random'">随机练习</el-menu-item>
+                            <el-menu-item class="option" :index="'/newHome/exam/' + list[i].src + '/1'">顺序练习</el-menu-item>
                         </el-menu-item-group>
                     </el-sub-menu>
                 </el-menu>
@@ -248,6 +247,17 @@ export default {
             currentZoom: getStoredZoom() ?? 1,
             // 全局默认展开答案开关
             defaultShowAnswer: getDefaultShowAnswer(),
+        }
+    },
+    computed: {
+        // 顺序练习在试卷 1..N 间切换时保持侧栏「顺序练习」高亮
+        activeMenu() {
+            if (this.$route.name === 'examView'
+                && this.$route.params.lesson !== 'all'
+                && String(this.$route.params.id) !== 'random') {
+                return `/newHome/exam/${this.$route.params.lesson}/1`
+            }
+            return this.$route.path
         }
     },
     mounted() {
@@ -589,7 +599,7 @@ export default {
             mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
         }
 
-        // 全站随机抽题独立入口（置顶在九科菜单上方）
+        // 全站随机练习独立入口（置顶在九科菜单上方）
         .all-random-entry {
             display: flex;
             align-items: center;

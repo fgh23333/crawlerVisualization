@@ -162,6 +162,16 @@ describe('question store 集成', () => {
     expect(snap.answerList).toEqual(['A', '', ''])
   })
 
+  it('saveExamProgress 支持透传随机练习自选科目 subjects 并原样恢复', () => {
+    const store = useQuestionStore()
+    store.loadQuestionBank(makeQuestions(2))
+    store.answerList = ['A', '']
+    store.saveExamProgress('sizheng', 'all', 'random', 25, { subjects: ['Marx', 'CMH'] })
+    const snap = loadExamSnapshot()
+    expect(snap).not.toBeNull()
+    expect(snap.subjects).toEqual(['Marx', 'CMH'])
+  })
+
   it('restoreExamProgress：题目入 bank、快照挂 pendingRestore 待 examRecord 消费', () => {
     const store = useQuestionStore()
     store.loadQuestionBank(makeQuestions(2))

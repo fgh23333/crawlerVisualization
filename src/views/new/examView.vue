@@ -8,11 +8,9 @@
             </template>
             <template v-slot:middle>
                 <div class="paperTitle">
-                    <span>{{ lesson }}</span>
-                    <template v-if="!isAllRandom">
-                        <span> - </span>
-                        <span v-if="value !== 'random'">试卷 {{ seq }}</span>
-                        <span v-else>随机练习</span>
+                    <span v-if="isRandomMode">全站随机练习</span>
+                    <template v-else>
+                        <span>{{ lesson }} - 试卷 {{ seq }}</span>
                     </template>
                 </div>
             </template>
@@ -20,18 +18,21 @@
                 <div class="top-controls">
                     <el-switch v-model="autoSave" active-text="错题收录" inactive-text="" active-color="#6C5DD3">
                     </el-switch>
-                    <el-switch v-if="value === 'random'" v-model="weighted" @change="onWeightedChange"
+                    <el-switch v-model="singleViewMode" active-text="逐题" inactive-text="" active-color="#6C5DD3"
+                        @change="onSingleViewChange" title="逐题模式：每次仅展示一题，支持上一题/下一题翻页">
+                    </el-switch>
+                    <el-switch v-if="isRandomMode" v-model="weighted" @change="onWeightedChange"
                         active-text="高频加权" inactive-text="均匀" active-color="#E8821E">
                     </el-switch>
-                    <el-button v-if="value === 'random'" size="small" plain type="primary"
-                        class="refresh-random-btn" :loading="refreshingRandom" @click="refreshRandomQuiz">
+                    <el-button v-if="isRandomMode" size="small" plain type="primary"
+                        class="refresh-random-btn" :loading="refreshingRandom || loadingExam" @click="refreshRandomQuiz">
                         换一批
                     </el-button>
                     <div class="exam-timer" :class="{ 'timer-warning': timerSeconds >= 1800 }">
                         <el-icon><Timer /></el-icon>
                         <span>{{ formattedTime }}</span>
                     </div>
-                    <el-select v-if="!isAllRandom" v-model="value" :placeholder="paper" style="width: 120px;" :teleported="false">
+                    <el-select v-if="!isRandomMode" v-model="value" :placeholder="paper" style="width: 120px;" :teleported="false">
                         <el-option v-for="item in paperOptions" :key="item.value" :label="item.label"
                             :value="item.value">
                         </el-option>
@@ -39,23 +40,89 @@
                 </div>
             </template>
         </topBar>
+        <!-- 全站随机练习科目自由选择栏：支持单科/多科/全站灵活组合 -->
+        <div v-if="isRandomMode" class="random-subject-bar">
+            <div class="rsb-header">
+                <div class="rsb-title-wrap">
+                    <span class="rsb-title">抽题科目</span>
+                    <span class="rsb-count">已选 {{ draftSubjects.length }}/{{ subjectOpts.length }} 科</span>
+                    <span v-if="!hasSubjectChanges" class="rsb-current">当前范围：{{ activeSubjectsSummary }}</span>
+                    <span v-else class="rsb-dirty-tip">范围已调整，点击「按所选抽题」生效</span>
+                </div>
+                <div class="rsb-actions">
+                    <el-button size="small" text @click="selectAllSubjects"
+                        :disabled="draftSubjects.length === subjectOpts.length">全选</el-button>
+                    <el-button size="small" text @click="invertSubjects">反选</el-button>
+                    <el-button size="small" text @click="clearSubjects"
+                        :disabled="draftSubjects.length === 0">清空</el-button>
+                    <el-button v-if="hasSubjectChanges" size="small" type="primary" class="rsb-apply-btn"
+                        :disabled="draftSubjects.length === 0" :loading="refreshingRandom || loadingExam"
+                        @click="refreshRandomQuiz">
+                        按所选抽题
+                    </el-button>
+                </div>
+            </div>
+            <div class="rsb-chips">
+                <button
+                    v-for="opt in subjectOpts"
+                    :key="opt.code"
+                    type="button"
+                    class="subject-chip"
+                    :class="{ active: draftSubjects.includes(opt.code) }"
+                    :aria-pressed="draftSubjects.includes(opt.code)"
+                    @click="toggleSubjectChip(opt.code)">
+                    {{ opt.label }}
+                </button>
+            </div>
+        </div>
         <el-row v-if="questionList.length > 0" class="exam-body">
             <el-col :xs="24" :sm="24" :md="17" :lg="18">
                 <div class="grid-content">
-                    <examCard v-for="(item, i) in questionList" :question="item" :key="item.id" :seq="i"
-                        :examStatus="examStatus" :showSubject="isAllRandom">
-                    </examCard>
+                    <template v-if="singleViewMode">
+                        <div class="exam-single-progress">
+                            <div class="esp-top">
+                                <span class="esp-counter">第 <strong>{{ activeSingleIndex + 1 }}</strong> / {{ questionList.length }} 题</span>
+                                <span class="esp-answered">已答 {{ answeredCount }}/{{ questionList.length }}</span>
+                            </div>
+                            <div class="esp-track">
+                                <div class="esp-fill" :style="{ width: singleProgressPct }"></div>
+                            </div>
+                        </div>
+                        <examCard :question="currentSingleQuestion"
+                            :key="(currentSingleQuestion.id ?? '') + '-' + activeSingleIndex"
+                            :seq="activeSingleIndex" :examStatus="examStatus" :showSubject="isRandomMode">
+                        </examCard>
+                        <div class="exam-single-nav">
+                            <el-button class="nav-step-btn" :disabled="activeSingleIndex <= 0" @click="stepExamSingle(-1)">
+                                ← 上一题
+                            </el-button>
+                            <span class="esp-hotkey-tip">快捷键：← / → 或 - / = 切题</span>
+                            <el-button type="primary" class="nav-step-btn"
+                                :disabled="activeSingleIndex >= questionList.length - 1" @click="stepExamSingle(1)">
+                                下一题 →
+                            </el-button>
+                        </div>
+                    </template>
+                    <template v-else>
+                        <div v-for="(item, i) in questionList" :key="item.id" :id="'exam-qcard-' + i">
+                            <examCard :question="item" :seq="i"
+                                :examStatus="examStatus" :showSubject="isRandomMode">
+                            </examCard>
+                        </div>
+                    </template>
                 </div>
             </el-col>
             <el-col :xs="24" :sm="24" :md="7" :lg="6">
                 <div class="grid-content examRecord">
-                    <examRecord @examStatus="disableOpts" :autoSave="autoSave" :durationSeconds="timerSeconds"
-                        :key="$route.fullPath"></examRecord>
+                    <examRecord @examStatus="disableOpts" @jump="jumpToExamQuestion"
+                        :activeIndex="singleViewMode ? activeSingleIndex : -1"
+                        :autoSave="autoSave" :durationSeconds="timerSeconds"
+                        :key="$route.fullPath + ':' + examRenderSeq"></examRecord>
                 </div>
             </el-col>
         </el-row>
         <div v-else class="loading-placeholder">
-            <el-empty description="加载中..."></el-empty>
+            <el-empty :description="loadingExam ? '加载中...' : '暂无题目，请检查网络或调整抽题科目'"></el-empty>
         </div>
     </div>
 </template>
@@ -67,8 +134,16 @@ import topBar from '@/components/topBar.vue';
 import { useQuestionStore } from '@/stores/question'
 import { loadExamPaper } from '@/utils/loadJson'
 import { loadExamSnapshot, clearExamSnapshot, matchesSnapshot, countAnswered } from '@/utils/examSnapshot'
-import { formatShanghaiTime } from '@/utils/statsAggregate'
-import { ElMessageBox } from 'element-plus'
+import { SUBJECT_CODES, SUBJECT_LABELS, formatShanghaiTime } from '@/utils/statsAggregate'
+import {
+    normalizeSubjectSelection,
+    sameSubjectSet,
+    getStoredRandomSubjects,
+    setStoredRandomSubjects,
+    formatSubjectSummary
+} from '@/utils/quizGenerator'
+import { getExamSingleView, setExamSingleView, clampQuestionIndex } from '@/utils/uiPrefs'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowLeft, Timer } from '@element-plus/icons-vue'
 
 export default {
@@ -138,7 +213,13 @@ export default {
             autoSave: true,
             // 随机练习加权开关：默认按官方抽题权重加权（高频题更易出现），可切均匀
             weighted: localStorage.getItem('qb_weighted_quiz') !== '0',
+            singleViewMode: getExamSingleView(),
+            currentExamIdx: 0,
             refreshingRandom: false,
+            loadingExam: false,
+            examRenderSeq: 0,
+            activeSubjects: [...SUBJECT_CODES],
+            draftSubjects: [...SUBJECT_CODES],
             timerSeconds: 0,
             timerInterval: null
         }
@@ -151,8 +232,33 @@ export default {
         Timer
     },
     computed: {
-        isAllRandom() {
-            return this.$route.params.lesson === 'all';
+        subjectOpts() {
+            return SUBJECT_CODES.map(code => ({
+                code,
+                label: SUBJECT_LABELS[code] || code
+            }));
+        },
+        isRandomMode() {
+            return this.$route.params.lesson === 'all' || String(this.$route.params.id) === 'random';
+        },
+        hasSubjectChanges() {
+            return !sameSubjectSet(this.draftSubjects, this.activeSubjects);
+        },
+        activeSubjectsSummary() {
+            return formatSubjectSummary(this.activeSubjects);
+        },
+        activeSingleIndex() {
+            return clampQuestionIndex(this.currentExamIdx, this.questionList.length);
+        },
+        currentSingleQuestion() {
+            return this.questionList[this.activeSingleIndex] || {};
+        },
+        answeredCount() {
+            return countAnswered(this.store.answerList);
+        },
+        singleProgressPct() {
+            if (!this.questionList.length) return '0%';
+            return ((this.activeSingleIndex + 1) / this.questionList.length * 100).toFixed(1) + '%';
         },
         formattedTime() {
             const h = Math.floor(this.timerSeconds / 3600);
@@ -166,12 +272,12 @@ export default {
     },
     watch: {
         value: function (newval, oldval) {
-            if (newval && newval.toString() !== this.$route.params.id.toString()) {
+            if (newval && newval !== 'random' && newval.toString() !== this.$route.params.id.toString()) {
                 this.$router.push({ path: '/newHome/exam/' + this.$route.params.lesson + '/' + newval })
             }
         },
         '$route': async function (to, from) {
-            if (to.path === from.path) return;
+            if (to.fullPath === from.fullPath) return;
             await this.initExam(to);
         },
         // 作答有变即防抖落盘（意外退出可恢复最近一次未提交进度）
@@ -207,10 +313,23 @@ export default {
                 if (!this._examLogged && this.store.questionBank.length > 0 && this.store.score !== null) {
                     this._examLogged = true
                     const ts = Date.now()
+                    let historyLesson = this.$route.params.lesson
+                    let subjects
+                    if (this.isRandomMode) {
+                        if (this.activeSubjects.length === 1) {
+                            historyLesson = this.activeSubjects[0]
+                        } else {
+                            historyLesson = 'all'
+                            if (this.activeSubjects.length < SUBJECT_CODES.length) {
+                                subjects = [...this.activeSubjects]
+                            }
+                        }
+                    }
                     this.store.pushExamHistory({
                         kind: 'sizheng',
-                        lesson: this.$route.params.lesson,
-                        paperId: String(this.$route.params.id),
+                        lesson: historyLesson,
+                        paperId: String(this.isRandomMode ? 'random' : this.$route.params.id),
+                        ...(subjects ? { subjects } : {}),
                         score: this.store.score,
                         total: this.store.questionBank.length,
                         durationMs: this.timerSeconds * 1000,
@@ -220,28 +339,97 @@ export default {
                 }
             }
         },
-        async getQuiz(type, lesson) {
-            if (type) {
-                await this.store.generateQuizAction([lesson, {
-                    single: 20, // 单选题数量
-                    multiple: 15, // 多选题数量
-                    blank: 10, // 填空题数量
-                    trueFalse: 15 // 判断题数量
-                }, { weighted: this.weighted }]);
+        toggleSubjectChip(code) {
+            if (this.draftSubjects.includes(code)) {
+                this.draftSubjects = this.draftSubjects.filter(c => c !== code);
             } else {
-                await this.store.generateQuizAction([lesson, {
-                    single: 15, // 单选题数量
-                    multiple: 15, // 多选题数量
-                    blank: 5, // 填空题数量
-                    trueFalse: 15 // 判断题数量
-                }, { weighted: this.weighted }]);
+                this.draftSubjects = normalizeSubjectSelection([...this.draftSubjects, code]);
             }
+        },
+        selectAllSubjects() {
+            this.draftSubjects = [...SUBJECT_CODES];
+        },
+        invertSubjects() {
+            this.draftSubjects = SUBJECT_CODES.filter(c => !this.draftSubjects.includes(c));
+        },
+        clearSubjects() {
+            this.draftSubjects = [];
+        },
+        resolveInitialSubjects(route, subjectsOverride) {
+            if (Array.isArray(subjectsOverride) && subjectsOverride.length > 0) {
+                return normalizeSubjectSelection(subjectsOverride);
+            }
+            const lesson = route.params.lesson;
+            if (lesson !== 'all') {
+                const single = normalizeSubjectSelection([lesson]);
+                if (single.length > 0) return single;
+            }
+            const querySubjects = route.query && route.query.subjects;
+            if (querySubjects !== undefined) {
+                const fromQuery = normalizeSubjectSelection(
+                    Array.isArray(querySubjects) ? querySubjects.join(',') : String(querySubjects)
+                );
+                if (fromQuery.length > 0) return fromQuery;
+            }
+            return getStoredRandomSubjects();
+        },
+        async getQuiz(subjects) {
+            const list = normalizeSubjectSelection(subjects);
+            if (list.length === 0) {
+                this.store.loadQuestionBank([]);
+                return;
+            }
+            const target = list.length === SUBJECT_CODES.length ? 'all' : list;
+            const isLargeSet = list.some(s => this.newSubject.includes(s));
+            const counts = isLargeSet
+                ? { single: 20, multiple: 15, blank: 10, trueFalse: 15 }
+                : { single: 15, multiple: 15, blank: 5, trueFalse: 15 };
+            await this.store.generateQuizAction([target, counts, { weighted: this.weighted }]);
         },
         onWeightedChange(val) {
             localStorage.setItem('qb_weighted_quiz', val ? '1' : '0');
         },
-        // 随机练习一键换一批：未提交且已有作答时二次确认，防止误清
+        onSingleViewChange(val) {
+            this.singleViewMode = setExamSingleView(val);
+            if (!val) {
+                this.$nextTick(() => {
+                    document.getElementById('exam-qcard-' + this.activeSingleIndex)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                });
+            }
+        },
+        stepExamSingle(delta) {
+            if (!this.questionList.length) return;
+            this.currentExamIdx = clampQuestionIndex(this.activeSingleIndex + delta, this.questionList.length);
+        },
+        jumpToExamQuestion(index) {
+            if (!this.questionList.length) return;
+            const target = clampQuestionIndex(index, this.questionList.length);
+            if (this.singleViewMode) {
+                this.currentExamIdx = target;
+            } else {
+                document.getElementById('exam-qcard-' + target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        },
+        handleExamHotkey(e) {
+            if (!this.singleViewMode || !this.questionList.length) return;
+            const tag = e.target.tagName;
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.isContentEditable) return;
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.key === 'ArrowRight' || e.key === '=') {
+                e.preventDefault();
+                this.stepExamSingle(1);
+            } else if (e.key === 'ArrowLeft' || e.key === '-') {
+                e.preventDefault();
+                this.stepExamSingle(-1);
+            }
+        },
+        // 随机练习一键换一批 / 按所选科目抽题：未提交且已有作答时二次确认，防止误清
         async refreshRandomQuiz() {
+            const nextSubjects = normalizeSubjectSelection(this.draftSubjects);
+            if (nextSubjects.length === 0) {
+                ElMessage.warning('请至少选择一个科目');
+                return;
+            }
             if (!this.examStatus && countAnswered(this.store.answerList) > 0) {
                 try {
                     await ElMessageBox.confirm('当前已有未提交作答，确定重新抽题吗？', '换一批', {
@@ -253,10 +441,26 @@ export default {
                     return;
                 }
             }
+            if (this._snapTimer) {
+                clearTimeout(this._snapTimer);
+                this._snapTimer = null;
+            }
             clearExamSnapshot();
+            setStoredRandomSubjects(nextSubjects);
+            // 兼容路由（/exam/:lesson/random）或带 ?subjects 参数时切回统一的全站随机练习路径
+            if (this.$route.params.lesson !== 'all' || this.$route.query.subjects !== undefined) {
+                this.store.answerList = [];
+                this.refreshingRandom = true;
+                try {
+                    await this.$router.replace({ path: '/newHome/exam/all/random' });
+                } finally {
+                    this.refreshingRandom = false;
+                }
+                return;
+            }
             this.refreshingRandom = true;
             try {
-                await this.initExam(this.$route, { skipSnapshot: true });
+                await this.initExam(this.$route, { skipSnapshot: true, subjectsOverride: nextSubjects });
             } finally {
                 this.refreshingRandom = false;
             }
@@ -287,9 +491,13 @@ export default {
             }
             // 已提交的卷由 checkAnswer 清快照，不落新的；无卷可录时跳过
             if (this.examStatus || !this._snapMeta) return
-            this.store.saveExamProgress(this._snapMeta.kind, this._snapMeta.lesson, this._snapMeta.paperId, this.timerSeconds)
+            const extra = (this._snapMeta.paperId === 'random' || this._snapMeta.lesson === 'all')
+                ? { subjects: [...this.activeSubjects] }
+                : {}
+            this.store.saveExamProgress(this._snapMeta.kind, this._snapMeta.lesson, this._snapMeta.paperId, this.timerSeconds, extra)
         },
-        async initExam(route, { skipSnapshot = false } = {}) {
+        async initExam(route, { skipSnapshot = false, subjectsOverride = null } = {}) {
+            const initSeq = (this._initSeq = (this._initSeq || 0) + 1);
             // 离开上一张卷（切卷 / 重进）前，先把其作答进度落盘
             if (!skipSnapshot) this.flushSnapshot()
 
@@ -299,54 +507,71 @@ export default {
             this.store.score = null;
             this.examStatus = false;
             this.questionList = [];
+            this.loadingExam = true;
+            this.currentExamIdx = 0;
             this._examLogged = false;
+            this.examRenderSeq += 1;
 
             // Reset timer
             this.stopTimer();
             this.timerSeconds = 0;
-            this.startTimer();
 
             const lesson = route.params.lesson;
-            const id = lesson === 'all' ? 'random' : route.params.id;
+            const isRandom = lesson === 'all' || String(route.params.id) === 'random';
+            const id = isRandom ? 'random' : route.params.id;
 
             // Sync value with route
-            if (id === 'random') {
+            if (isRandom) {
                 this.value = 'random';
-                this.paper = lesson === 'all' ? '全站随机' : '随机练习';
+                this.paper = '全站随机练习';
+                this.lesson = '全站随机练习';
+                const initialSubjects = this.resolveInitialSubjects(route, subjectsOverride);
+                this.activeSubjects = initialSubjects;
+                this.draftSubjects = [...initialSubjects];
             } else {
                 this.value = parseInt(id);
                 this.paper = '试卷' + id;
+                this.lesson = this.abbreviationSubjectList[lesson] || lesson;
             }
 
-            this.lesson = lesson === 'all' ? '全站随机抽题' : (this.abbreviationSubjectList[lesson] || lesson);
             this.seq = id;
             // 快照元数据随卷固定：切卷/离开时路由参数已变，落盘须用本卷的
             this._snapMeta = { kind: 'sizheng', lesson, paperId: String(id) };
 
-            // Initialize paper options if not set or subject changed
+            // Initialize paper options for sequential mode
             this.paperOptions = [];
-            const subjectMeta = this.subjectList[lesson];
-            if (subjectMeta) {
-                for (let i = 0; i < subjectMeta.num; i++) {
-                    this.paperOptions.push({
-                        value: i + 1,
-                        label: '试卷' + (i + 1)
-                    });
+            if (!isRandom) {
+                const subjectMeta = this.subjectList[lesson];
+                if (subjectMeta) {
+                    for (let i = 0; i < subjectMeta.num; i++) {
+                        this.paperOptions.push({
+                            value: i + 1,
+                            label: '试卷' + (i + 1)
+                        });
+                    }
                 }
             }
-            this.paperOptions.push({
-                value: 'random',
-                label: lesson === 'all' ? '全站随机' : '随机练习'
-            });
 
             // 未提交作答恢复：同一张卷有快照且已有作答 → 询问是否续答
             const snap = skipSnapshot ? null : loadExamSnapshot()
-            if (snap && matchesSnapshot(snap, { kind: 'sizheng', lesson, paperId: id }) && countAnswered(snap.answerList) > 0) {
+            const hasExplicitQuery = Boolean(isRandom && route.query && route.query.subjects !== undefined);
+            const snapSubjectsMatch = !hasExplicitQuery
+                || (Array.isArray(snap?.subjects) && sameSubjectSet(snap.subjects, this.activeSubjects));
+            if (snap && snapSubjectsMatch && matchesSnapshot(snap, { kind: 'sizheng', lesson, paperId: id }) && countAnswered(snap.answerList) > 0) {
                 if (await this.confirmRestore(snap)) {
+                    if (initSeq !== this._initSeq) return;
                     this.store.restoreExamProgress(snap)
                     this.timerSeconds = snap.elapsed
                     this.questionList = this.store.questionBank
+                    if (isRandom && Array.isArray(snap.subjects)) {
+                        const restored = normalizeSubjectSelection(snap.subjects);
+                        if (restored.length > 0) {
+                            this.activeSubjects = restored;
+                            this.draftSubjects = [...restored];
+                        }
+                    }
                 } else {
+                    if (initSeq !== this._initSeq) return;
                     // 用户选择重新开始：作废旧快照，走正常取卷
                     clearExamSnapshot()
                 }
@@ -354,13 +579,17 @@ export default {
 
             // Load questions
             if (this.questionList.length === 0) {
-                if (id === 'random') {
-                    await this.getQuiz(lesson === 'all' || this.newSubject.some(element => element == lesson), lesson)
+                if (isRandom) {
+                    await this.getQuiz(this.activeSubjects)
                 } else {
                     await this.getQuestion(lesson, id)
                 }
+                if (initSeq !== this._initSeq) return;
                 this.questionList = this.store.questionBank
             }
+
+            this.loadingExam = false;
+            this.startTimer();
 
             // Initialize results for the new question list
             if (this.questionList) {
@@ -387,12 +616,14 @@ export default {
     },
     mounted() {
         window.addEventListener('beforeunload', this.flushSnapshot)
+        window.addEventListener('keydown', this.handleExamHotkey)
     },
     beforeUnmount() {
         this.stopTimer();
         // 离开考试页（返回 / 跳转）前落盘，未提交作答下次可恢复
         this.flushSnapshot();
         window.removeEventListener('beforeunload', this.flushSnapshot)
+        window.removeEventListener('keydown', this.handleExamHotkey)
     }
 }
 </script>
@@ -475,6 +706,182 @@ export default {
         }
     }
 
+    // 全站随机练习科目自由选择条
+    .random-subject-bar {
+        background: #ffffff;
+        border: 1px solid #e0dcf2;
+        border-radius: 20px;
+        box-shadow: 0 4px 14px rgba(108, 93, 211, 0.08);
+        margin: 0 20px 8px;
+        padding: 14px 18px;
+        text-align: left;
+
+        .rsb-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px 12px;
+            margin-bottom: 10px;
+        }
+
+        .rsb-title-wrap {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px 10px;
+        }
+
+        .rsb-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: #333;
+        }
+
+        .rsb-count {
+            font-size: 12px;
+            font-weight: 600;
+            color: #6C5DD3;
+            background: #f4f2fd;
+            padding: 2px 9px;
+            border-radius: 999px;
+        }
+
+        .rsb-current {
+            font-size: 12.5px;
+            color: #7A7F96;
+        }
+
+        .rsb-dirty-tip {
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #E8821E;
+        }
+
+        .rsb-actions {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+
+            .el-button + .el-button {
+                margin-left: 0;
+            }
+
+            .rsb-apply-btn {
+                border-radius: 10px;
+                font-weight: 600;
+            }
+        }
+
+        .rsb-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .subject-chip {
+            appearance: none;
+            border: 1px solid #e4e6f0;
+            background: #f5f6fa;
+            color: #5f6478;
+            border-radius: 999px;
+            padding: 6px 14px;
+            min-height: 32px;
+            font-size: 13.5px;
+            font-weight: 500;
+            line-height: 1.2;
+            cursor: pointer;
+            transition: all 0.16s ease;
+
+            &:hover {
+                border-color: #b4a9ec;
+                color: #6C5DD3;
+                background: #f4f2fd;
+            }
+
+            &.active {
+                background: #6C5DD3;
+                border-color: #6C5DD3;
+                color: #ffffff;
+                font-weight: 600;
+                box-shadow: 0 3px 10px rgba(108, 93, 211, 0.25);
+            }
+        }
+    }
+
+    // 逐题单题视图进度条与上下题翻页栏
+    .exam-single-progress {
+        background: #ffffff;
+        border: 1px solid #e0dcf2;
+        border-radius: 16px;
+        margin: 15px 20px 10px;
+        padding: 12px 18px;
+        box-shadow: 0 4px 14px rgba(108, 93, 211, 0.06);
+
+        .esp-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 13.5px;
+            color: #666;
+
+            strong {
+                color: #6C5DD3;
+                font-size: 16px;
+            }
+        }
+
+        .esp-answered {
+            color: #6C5DD3;
+            font-weight: 600;
+            background: #f4f2fd;
+            padding: 2px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+        }
+
+        .esp-track {
+            height: 6px;
+            border-radius: 999px;
+            background: #EFEFF5;
+            overflow: hidden;
+        }
+
+        .esp-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #8b7cf0, #6C5DD3);
+            transition: width 0.2s ease;
+        }
+    }
+
+    .exam-single-nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px 16px;
+        background: #ffffff;
+        border: 1px solid #e0dcf2;
+        border-radius: 16px;
+        margin: 12px 20px 24px;
+        padding: 12px 18px;
+        box-shadow: 0 4px 14px rgba(108, 93, 211, 0.06);
+
+        .nav-step-btn {
+            min-width: 112px;
+            border-radius: 10px;
+            font-weight: 600;
+        }
+
+        .esp-hotkey-tip {
+            font-size: 12px;
+            color: #9A9CB0;
+        }
+    }
+
     // 顶栏随控件换行自适应，平板/窄屏不被 60px 固定行高裁切
     #topBar .grid-content {
         height: auto;
@@ -485,6 +892,15 @@ export default {
 @media (max-width: 991px) {
     #examView {
         margin-right: 0;
+
+        .random-subject-bar {
+            margin: 4px 20px 8px;
+            padding: 12px 14px;
+        }
+
+        .exam-single-nav .esp-hotkey-tip {
+            display: none;
+        }
 
         .goBack {
             margin: 0 12px 0 48px; // 避让移动端左上角悬浮汉堡按钮

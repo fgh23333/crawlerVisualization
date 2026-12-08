@@ -273,10 +273,11 @@ export const useQuestionStore = defineStore('question', () => {
 
   // ── 考试作答进度快照（防意外退出丢失作答） ──────────
   // 已答为 0 的空卷不存，避免覆盖掉真正有进度的上一张卷
-  function saveExamProgress(kind, lesson, paperId, elapsed) {
+  function saveExamProgress(kind, lesson, paperId, elapsed, extra = {}) {
     if (questionBank.value.length === 0) return
     if (countAnswered(answerList.value) === 0) return
     saveExamSnapshot({
+      ...(extra && typeof extra === 'object' ? extra : {}),
       kind,
       lesson,
       paperId: String(paperId),

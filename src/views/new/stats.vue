@@ -46,7 +46,7 @@
                     <!-- 纵轴网格线与刻度（0-100% 得分率） -->
                     <g v-for="gl in trendGeom.ylabels" :key="'y' + gl.text">
                         <line :x1="trendGeom.padL" :x2="trendGeom.W - trendGeom.padR" :y1="gl.y" :y2="gl.y"
-                            stroke="#ececf4" stroke-width="1" />
+                            class="grid-line" stroke-width="1" />
                         <text :x="trendGeom.padL - 8" :y="gl.y + 4" text-anchor="end" class="axis-text">{{ gl.text }}</text>
                     </g>
                     <!-- 折线主序列 -->
@@ -54,14 +54,14 @@
                         stroke-linejoin="round" stroke-linecap="round" />
                     <!-- 逐点标记：原生 title 作悬停提示（SVG 内最稳） -->
                     <circle v-for="(c, i) in trendGeom.coords" :key="'p' + i" :cx="c.cx" :cy="c.cy" r="4" fill="#6C5DD3"
-                        stroke="#fff" stroke-width="1.5">
-                        <title>{{ c.p.date }} · {{ c.p.label }}{{ paperLabel(c.p.paperId, c.p.lesson) }} · {{ c.p.score }}/{{ c.p.total }}（{{ c.p.rate }}%）</title>
+                        class="trend-dot" stroke-width="1.5">
+                        <title>{{ c.p.date }} · {{ c.p.label }}{{ paperLabel(c.p.paperId, c.p.lesson, c.p.subjects) }} · {{ c.p.score }}/{{ c.p.total }}（{{ c.p.rate }}%）</title>
                     </circle>
                     <!-- 稀疏横轴日期标签 -->
                     <text v-for="(xl, i) in trendGeom.xlabels" :key="'x' + i" :x="xl.x" :y="trendGeom.H - 10"
                         text-anchor="middle" class="axis-text">{{ xl.text }}</text>
                 </svg>
-                <el-empty v-else description="还没有考试记录，去侧栏「在线练习」考一场吧" :image-size="80" />
+                <el-empty v-else description="还没有考试记录，去侧栏「顺序练习」或「全站随机练习」考一场吧" :image-size="80" />
                 <div v-if="trend.summary.count" class="trend-summary">
                     共 {{ trend.summary.count }} 场 · 平均得分率 {{ trend.summary.avgRate }}%
                     <span v-if="trendTruncated" class="muted">（仅展示最近 {{ trendGeom.coords.length }} 场）</span>
@@ -252,6 +252,7 @@ import {
   buildListIndex, buildBankIndexFromCache, mergeBankMeta, collectMissingSubjects, formatAnswerText,
   subjectAggregates, typeAggregates, rankQuestions, examTrend, overallKpis
 } from '@/utils/statsAggregate'
+import { formatSubjectSummary } from '@/utils/quizGenerator'
 
 // 趋势图最多渲染最近 60 个点，避免长期使用后 SVG 过密
 const TREND_MAX_POINTS = 60
@@ -400,8 +401,13 @@ export default {
     pct(acc) {
       return (acc === null || acc === undefined) ? '0%' : Math.min(100, Math.max(0, acc * 100)).toFixed(1) + '%'
     },
-    paperLabel(paperId, lesson) {
-      if (lesson === 'all') return ''
+    paperLabel(paperId, lesson, subjects) {
+      if (lesson === 'all') {
+        if (Array.isArray(subjects) && subjects.length > 0 && subjects.length < SUBJECT_CODES.length) {
+          return `（${formatSubjectSummary(subjects)}）`
+        }
+        return ''
+      }
       return paperId === 'random' ? '随机卷' : ' 试卷 ' + paperId
     },
     answerSummary(row) {
@@ -621,6 +627,14 @@ export default {
       width: 100%;
       height: auto;
       display: block;
+
+      .grid-line {
+        stroke: #ececf4;
+      }
+
+      .trend-dot {
+        stroke: #fff;
+      }
 
       .axis-text {
         font-size: 11px;

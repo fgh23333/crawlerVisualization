@@ -19,8 +19,10 @@
                 </div>
             </div>
             <div class="question-grid">
-                <span class="answer-status" :class="status[index]"
-                    v-for="(question, index) in store.questionBank" :key="question.id">
+                <span class="answer-status"
+                    :class="[status[index], { 'is-current': index === activeIndex }]"
+                    v-for="(question, index) in store.questionBank" :key="question.id"
+                    @click="$emit('jump', index)">
                     {{ index + 1 }}
                 </span>
             </div>
@@ -37,6 +39,7 @@ export default {
     setup() {
         return { store: useQuestionStore() }
     },
+    emits: ['examStatus', 'jump'],
     props: {
         autoSave: {
             type: Boolean,
@@ -46,6 +49,11 @@ export default {
         durationSeconds: {
             type: Number,
             default: 0
+        },
+        // 逐题模式下当前激活题号（-1 表示非逐题高亮）
+        activeIndex: {
+            type: Number,
+            default: -1
         }
     },
     data() {
@@ -294,12 +302,22 @@ export default {
             .answer-status {
                 width: 28px;
                 height: 28px;
+                cursor: pointer;
+                transition: transform 0.12s ease, box-shadow 0.15s ease;
 
                 font-weight: bold;
                 line-height: 28px;
                 border-radius: 8px;
                 font-size: 18px;
                 text-align: center;
+
+                &:hover {
+                    transform: translateY(-1px);
+                }
+
+                &.is-current {
+                    box-shadow: 0 0 0 2px #fff, 0 0 0 4px #6C5DD3;
+                }
             }
 
             .unactive {

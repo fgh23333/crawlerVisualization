@@ -1,5 +1,62 @@
 import { masteryOf, masteryWeightMultiplier } from './mastery'
-import { SUBJECT_CODES } from './statsAggregate'
+import { SUBJECT_CODES, SUBJECT_LABELS } from './statsAggregate'
+
+export const RANDOM_SUBJECTS_KEY = 'qb_random_subjects'
+const SUBJECT_SET = new Set(SUBJECT_CODES)
+
+/**
+ * 归一化随机练习科目选择：去重、剔除非法编码并按九科标准顺序排列。
+ * 支持传入编码数组或逗号分隔字符串。
+ */
+export function normalizeSubjectSelection(input) {
+    const raw = Array.isArray(input)
+        ? input
+        : (typeof input === 'string' ? input.split(',') : [])
+    const picked = new Set()
+    for (const item of raw) {
+        if (typeof item !== 'string') continue
+        const code = item.trim()
+        if (SUBJECT_SET.has(code)) picked.add(code)
+    }
+    return SUBJECT_CODES.filter(code => picked.has(code))
+}
+
+export function sameSubjectSet(a, b) {
+    const na = normalizeSubjectSelection(a)
+    const nb = normalizeSubjectSelection(b)
+    return na.length === nb.length && na.every((code, idx) => code === nb[idx])
+}
+
+export function getStoredRandomSubjects() {
+    try {
+        const raw = localStorage.getItem(RANDOM_SUBJECTS_KEY)
+        if (!raw) return [...SUBJECT_CODES]
+        const parsed = JSON.parse(raw)
+        const normalized = normalizeSubjectSelection(parsed)
+        return normalized.length > 0 ? normalized : [...SUBJECT_CODES]
+    } catch {
+        return [...SUBJECT_CODES]
+    }
+}
+
+export function setStoredRandomSubjects(subjects) {
+    const normalized = normalizeSubjectSelection(subjects)
+    if (normalized.length === 0) return []
+    try {
+        localStorage.setItem(RANDOM_SUBJECTS_KEY, JSON.stringify(normalized))
+    } catch {
+        // 隐私模式或存储配额满时静默降级
+    }
+    return normalized
+}
+
+export function formatSubjectSummary(subjects) {
+    const list = normalizeSubjectSelection(subjects)
+    if (list.length === 0) return '未选科目'
+    if (list.length === SUBJECT_CODES.length) return `全站 ${SUBJECT_CODES.length} 科`
+    if (list.length <= 3) return list.map(code => SUBJECT_LABELS[code] || code).join('、')
+    return `${list.slice(0, 2).map(code => SUBJECT_LABELS[code] || code).join('、')} 等 ${list.length} 科`
+}
 
 /**
  * Fisher-Yates shuffle algorithm
@@ -56,20 +113,30 @@ export function weightedSample(questions, count, records = null) {
     return weightedPick(questions, Math.floor(count), records)
 }
 
+const resolveTargetSubjects = (subject) => {
+    if (subject === 'all') return SUBJECT_CODES;
+    if (Array.isArray(subject)) {
+        return [...new Set(subject.filter(s => typeof s === 'string' && s.trim()).map(s => s.trim()))];
+    }
+    return null;
+}
+
 const randomPick = async (subject, type, count, quizOptions, records) => {
     if (!Number.isFinite(count) || count <= 0) return [];
     try {
         const { loadQuestionBank } = await import('./loadJson')
         let questions = [];
-        if (subject === 'all') {
-            // 全站随机抽题：并行拉取九科对应题型并按 id 去重合并（单科失败不拖垮整卷）
+        const targetSubjects = resolveTargetSubjects(subject);
+        if (targetSubjects !== null) {
+            if (targetSubjects.length === 0) return [];
+            // 全站/自由选科随机抽题：并行拉取所选科目对应题型并按 id 去重合并（单科失败不拖垮整卷）
             const settled = await Promise.allSettled(
-                SUBJECT_CODES.map(code => loadQuestionBank(code, type))
+                targetSubjects.map(code => loadQuestionBank(code, type))
             );
             const seen = new Set();
             settled.forEach((res, idx) => {
                 if (res.status !== 'fulfilled' || !Array.isArray(res.value)) return;
-                const code = SUBJECT_CODES[idx];
+                const code = targetSubjects[idx];
                 for (const q of res.value) {
                     if (!q || q.id === undefined || q.id === null) continue;
                     const key = String(q.id);
@@ -100,7 +167,7 @@ const randomPick = async (subject, type, count, quizOptions, records) => {
 }
 
 /**
- * @param {string} subject 科目名
+ * @param {string|string[]} subject 科目名、'all' 或自定义科目编码数组
  * @param {object} options 题量 { single, multiple, blank, trueFalse }
  * @param {object} [quizOptions] { weighted: boolean }，默认 true（加权）；false 切均匀
  * @param {object|null} [records] 用户学习记录 userRecords（题 id → 记录），

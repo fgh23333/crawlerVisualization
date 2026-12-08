@@ -6,16 +6,16 @@
   <div class="flex-col self-start group_3">
     <div class="group_2">
       <div class="group_5">
-        <span class="self-start text_6">HELLO...</span>
+        <span class="self-start text_6">上海海洋大学马院题库</span>
       </div>
       <div class="flex-col self-start group_4">
         <div class="group_6">
-          <span class="text_8">这是一个第三方题库，仅供海大学生复习备考</span>
+          <span class="text_8">第三方非官方刷题平台，仅供海大学生复习备考</span>
         </div>
 
         <div class="group_7 home-highlights">
           <p class="home-line">
-            🤖 AI 助教检索教材答疑 · 🔥 高频加权随机抽题 · ⭐ 错题/收藏支持同步码备份
+            🤖 AI 助教检索教材答疑 · 🔥 自由选科权重随机练习 · ⭐ 错题/收藏支持同步码备份
           </p>
           <p class="home-line home-meta-line">
             <span>题库全部免费，从未授权任何形式收费，谨防受骗</span>
@@ -31,9 +31,9 @@
 
         <div class="home-quick-grid">
           <router-link to="/newHome/exam/all/random" class="home-quick-card primary">
-            <span class="hq-badge">全站抽题</span>
-            <div class="hq-title">全站随机刷题</div>
-            <div class="hq-desc">跨思政九科权重随机组卷，薄弱题优先强化</div>
+            <span class="hq-badge">自由选科</span>
+            <div class="hq-title">全站随机练习</div>
+            <div class="hq-desc">自由选定思政科目权重随机组卷，薄弱题优先强化</div>
           </router-link>
           <router-link to="/ncre3" class="home-quick-card">
             <span class="hq-badge">专业课</span>
@@ -108,11 +108,12 @@ a:active {
 
 .text_6 {
   color: #6c5dd3;
-  font-size: clamp(40px, 4.6vw, 60px);
+  font-size: clamp(32px, 3.8vw, 50px);
   font-family: HarmonyOSSansSC;
   font-weight: 900;
-  line-height: 1.1;
-  letter-spacing: 6px;
+  line-height: 1.15;
+  letter-spacing: 3px;
+  text-align: left;
 }
 
 .group_4 {
@@ -122,10 +123,10 @@ a:active {
 
 .text_8 {
   color: #5f89d3;
-  font-size: clamp(24px, 2.8vw, 36px);
+  font-size: clamp(20px, 2.3vw, 30px);
   font-family: HarmonyOSSansSC;
   font-weight: 900;
-  line-height: 1.3;
+  line-height: 1.35;
   letter-spacing: 1px;
   text-align: left;
 }
@@ -267,12 +268,12 @@ a:active {
   }
 
   .text_6 {
-    font-size: 38px;
-    letter-spacing: 4px;
+    font-size: 28px;
+    letter-spacing: 2px;
   }
 
   .text_8 {
-    font-size: 24px;
+    font-size: 20px;
   }
 
   .home-highlights .home-line {
