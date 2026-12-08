@@ -1,5 +1,5 @@
 <template>
-    <div id="examView">
+    <div id="examView" :class="{ 'is-single-mode': singleViewMode }">
         <topBar>
             <template v-slot:left>
                 <div class="goBack">
@@ -88,10 +88,12 @@
                                 <div class="esp-fill" :style="{ width: singleProgressPct }"></div>
                             </div>
                         </div>
-                        <examCard :question="currentSingleQuestion"
-                            :key="(currentSingleQuestion.id ?? '') + '-' + activeSingleIndex"
-                            :seq="activeSingleIndex" :examStatus="examStatus" :showSubject="isRandomMode">
-                        </examCard>
+                        <div class="exam-single-stage">
+                            <examCard :question="currentSingleQuestion"
+                                :key="(currentSingleQuestion.id ?? '') + '-' + activeSingleIndex"
+                                :seq="activeSingleIndex" :examStatus="examStatus" :showSubject="isRandomMode">
+                            </examCard>
+                        </div>
                         <div class="exam-single-nav">
                             <el-button class="nav-step-btn" :disabled="activeSingleIndex <= 0" @click="stepExamSingle(-1)">
                                 ← 上一题
@@ -886,6 +888,98 @@ export default {
     #topBar .grid-content {
         height: auto;
         min-height: 60px;
+    }
+}
+
+// 桌面端逐题模式：撑满视口高度，避免整页上下滚动
+@media (min-width: 992px) {
+    #examView.is-single-mode {
+        height: 100%;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+
+        #topBar {
+            flex-shrink: 0;
+
+            .el-row {
+                margin-bottom: 6px;
+            }
+        }
+
+        .random-subject-bar {
+            flex-shrink: 0;
+            margin: 0 20px 8px;
+            padding: 10px 16px;
+
+            .rsb-header {
+                margin-bottom: 6px;
+            }
+        }
+
+        .exam-body {
+            flex: 1;
+            min-height: 0;
+            overflow: hidden;
+            padding-bottom: 14px;
+
+            > .el-col {
+                height: 100%;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+            }
+
+            .grid-content:not(.examRecord) {
+                flex: 1;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+            }
+        }
+
+        .exam-single-progress {
+            flex-shrink: 0;
+            margin: 0 20px 10px;
+            padding: 10px 18px;
+        }
+
+        .exam-single-stage {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+
+            #examCard {
+                flex: 1;
+                margin: 0 20px;
+                box-sizing: border-box;
+            }
+        }
+
+        .exam-single-nav {
+            flex-shrink: 0;
+            margin: 10px 20px 0;
+            padding: 10px 18px;
+        }
+
+        .examRecord {
+            position: static;
+            height: 100%;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+
+            #examRecord {
+                flex: 1;
+                height: auto;
+                min-height: 0;
+                margin: 0;
+                box-sizing: border-box;
+            }
+        }
     }
 }
 

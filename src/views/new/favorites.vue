@@ -669,5 +669,31 @@ export default {
             width: 92vw !important;
         }
     }
+
+    // 逐题模式下让收藏夹整页贴合视口高度，单题卡弹性撑满不产生整页滚动
+    &:has(#questionCard.is-single-mode) {
+        height: 100%;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+
+        .titleCover {
+            flex-shrink: 0;
+            height: auto;
+            padding: 14px 34px 8px;
+        }
+
+        .wrong-toolbar {
+            flex-shrink: 0;
+            margin-bottom: 6px;
+        }
+
+        :deep(#questionCard.is-single-mode) {
+            flex: 1;
+            min-height: 0;
+            height: auto;
+        }
+    }
 }
 </style>

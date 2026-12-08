@@ -1,11 +1,11 @@
 <template>
-  <div id="questionCard">
+  <div id="questionCard" :class="{ 'is-single-mode': singleViewMode }">
     <div v-if="loading" class="loading-wrapper">
       <div class="loading-spinner"></div>
       <span class="loading-text">加载中...</span>
     </div>
     <div v-else-if="list == ''">暂无数据</div>
-    <div v-else>
+    <div v-else class="qc-body">
       <div class="header">
         <div class="breadCrumb">
           <template v-if="subjectShow.includes(lesson) && !onSearch">
@@ -1195,6 +1195,73 @@ export default {
   .answer-filter,
   .dropdown {
     flex-shrink: 0;
+  }
+
+  // 逐题单题全屏贴合模式：撑满视口高度，避免整页上下滚动
+  &.is-single-mode {
+    height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+
+    .qc-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .header {
+      flex-shrink: 0;
+      margin: 8px 20px 6px;
+      min-height: 52px;
+    }
+
+    .single-nav-top {
+      flex-shrink: 0;
+      margin: 2px 34px 10px;
+      padding: 10px 18px;
+    }
+
+    .single-card-wrap {
+      flex: 1;
+      min-height: 0;
+      margin: 0 34px;
+      padding: 20px 24px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
+    }
+
+    .single-nav-bottom {
+      flex-shrink: 0;
+      margin: 10px 34px 14px;
+      padding: 10px 18px;
+    }
+
+    @media (max-width: 767px) {
+      .header {
+        margin: 6px 12px 4px;
+      }
+
+      .single-nav-top {
+        margin: 2px 12px 8px;
+        padding: 8px 12px;
+      }
+
+      .single-card-wrap {
+        margin: 0 12px;
+        padding: 12px 14px;
+      }
+
+      .single-nav-bottom {
+        margin: 8px 12px 12px;
+        padding: 8px 12px;
+      }
+    }
   }
 
   // ── Mobile / narrow-screen responsive ──────────────────
