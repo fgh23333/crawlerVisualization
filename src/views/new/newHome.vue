@@ -121,7 +121,7 @@
                                     {{ g.label }}
                                 </div>
                             </div>
-                            <div class="popover-title">刷题偏好</div>
+                            <div class="popover-title">复习偏好</div>
                             <div class="popover-switch-row">
                                 <span>默认展开答案</span>
                                 <el-switch v-model="defaultShowAnswer" size="small" active-color="#6C5DD3"

@@ -636,8 +636,8 @@ export default {
 
     .goBack {
         text-align: left;
-        font-size: 32px;
-        margin: 0 50px;
+        font-size: 28px;
+        margin: 0 8px 0 20px;
         display: inline-flex;
         align-items: center;
 
@@ -672,17 +672,23 @@ export default {
         display: flex;
         align-items: center;
         justify-content: flex-end;
-        flex-wrap: wrap;
-        gap: 8px 12px;
-        padding: 8px 20px 8px 0;
+        flex-wrap: nowrap;
+        gap: 8px 10px;
+        height: 100%;
+        padding: 8px 14px 8px 0;
         line-height: normal;
 
-        .el-switch {
+        .el-switch,
+        .el-select {
+            flex-shrink: 0;
+            white-space: nowrap;
             margin-right: 0;
         }
 
         .refresh-random-btn {
             min-height: 32px;
+            flex-shrink: 0;
+            white-space: nowrap;
         }
 
         .exam-timer {
@@ -692,10 +698,12 @@ export default {
             border-radius: 20px;
             font-size: 16px;
             font-weight: 600;
-            display: flex;
+            display: inline-flex;
             align-items: center;
             gap: 6px;
             letter-spacing: 1px;
+            white-space: nowrap;
+            flex-shrink: 0;
 
             i {
                 font-size: 18px;
@@ -884,6 +892,38 @@ export default {
         }
     }
 
+    // 顶栏改为自适应分布，给右侧控制条与计时器留足单行空间
+    #topBar .el-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: nowrap;
+
+        > .el-col:first-child {
+            flex: 0 0 auto;
+            max-width: none;
+        }
+
+        > .el-col:nth-child(2) {
+            flex: 0 1 auto;
+            max-width: none;
+            min-width: 0;
+        }
+
+        > .el-col:last-child {
+            flex: 1 1 auto;
+            max-width: none;
+            min-width: 0;
+        }
+    }
+
+    #topBar .paperTitle {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        padding: 0 10px;
+        font-weight: 600;
+    }
+
     // 顶栏随控件换行自适应，平板/窄屏不被 60px 固定行高裁切
     #topBar .grid-content {
         height: auto;
@@ -1003,6 +1043,17 @@ export default {
 
         #topBar .el-row {
             row-gap: 4px;
+            flex-wrap: wrap;
+
+            > .el-col:last-child {
+                flex: 1 1 100%;
+            }
+        }
+
+        .top-controls {
+            flex-wrap: wrap;
+            justify-content: flex-start;
+            padding: 6px 12px;
         }
 
         .examRecord {
