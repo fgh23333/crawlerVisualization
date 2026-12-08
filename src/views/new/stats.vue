@@ -46,7 +46,7 @@
                     <!-- 纵轴网格线与刻度（0-100% 得分率） -->
                     <g v-for="gl in trendGeom.ylabels" :key="'y' + gl.text">
                         <line :x1="trendGeom.padL" :x2="trendGeom.W - trendGeom.padR" :y1="gl.y" :y2="gl.y"
-                            stroke="#ececf4" stroke-width="1" />
+                            class="grid-line" stroke-width="1" />
                         <text :x="trendGeom.padL - 8" :y="gl.y + 4" text-anchor="end" class="axis-text">{{ gl.text }}</text>
                     </g>
                     <!-- 折线主序列 -->
@@ -54,7 +54,7 @@
                         stroke-linejoin="round" stroke-linecap="round" />
                     <!-- 逐点标记：原生 title 作悬停提示（SVG 内最稳） -->
                     <circle v-for="(c, i) in trendGeom.coords" :key="'p' + i" :cx="c.cx" :cy="c.cy" r="4" fill="#6C5DD3"
-                        stroke="#fff" stroke-width="1.5">
+                        class="trend-dot" stroke-width="1.5">
                         <title>{{ c.p.date }} · {{ c.p.label }}{{ paperLabel(c.p.paperId, c.p.lesson, c.p.subjects) }} · {{ c.p.score }}/{{ c.p.total }}（{{ c.p.rate }}%）</title>
                     </circle>
                     <!-- 稀疏横轴日期标签 -->
@@ -627,6 +627,14 @@ export default {
       width: 100%;
       height: auto;
       display: block;
+
+      .grid-line {
+        stroke: #ececf4;
+      }
+
+      .trend-dot {
+        stroke: #fff;
+      }
 
       .axis-text {
         font-size: 11px;

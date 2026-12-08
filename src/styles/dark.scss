@@ -459,36 +459,102 @@ html.dark {
   }
 
   #statsView {
-    .stats-header .pageTitle {
-      color: #E2E4EC;
+    .stats-header {
+      .pageTitle {
+        color: #E2E4EC;
+      }
+
+      .subtitle {
+        color: #9A9CB0;
+
+        .indexing {
+          color: #A78BFA;
+        }
+      }
     }
 
-    .kpi-tile,
+    // 必须匹配 stats.vue scoped 选择器层级（#statsView .kpi-row .kpi-tile）才能压过 [data-v] 权重
+    .kpi-row .kpi-tile {
+      background: #1B1C28;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+
+      .kpi-num {
+        color: #E2E4EC;
+      }
+
+      .kpi-label {
+        color: #9A9CB0;
+      }
+
+      &.link {
+        .kpi-label {
+          color: #A78BFA;
+        }
+
+        &:hover {
+          box-shadow: 0 10px 24px rgba(0, 0, 0, 0.48);
+        }
+      }
+    }
+
     .stats-card {
       background: #1B1C28;
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+
+      .card-head .card-title {
+        color: #E2E4EC;
+      }
+
+      .trend-svg {
+        .grid-line {
+          stroke: #2A2B3C;
+        }
+
+        .trend-dot {
+          stroke: #1B1C28;
+        }
+
+        .axis-text {
+          fill: #7A7C8C;
+        }
+      }
+
+      .trend-summary {
+        color: #9A9CB0;
+
+        .muted {
+          color: #7A7C8C;
+        }
+      }
+
+      // 必须匹配 .stats-card .bar-list .bar-row .bar-track 层级以压过 scoped [data-v]
+      .bar-list .bar-row {
+        .bar-label {
+          color: #C7C9D4;
+        }
+
+        .bar-track {
+          background: #2A2B3E;
+
+          .bar-fill {
+            background: #7C6CE8;
+          }
+        }
+
+        .bar-value {
+          color: #9A9CB0;
+        }
+      }
+
+      .footnote {
+        color: #7A7C8C;
+      }
     }
 
-    .kpi-tile .kpi-num,
-    .stats-card .card-head .card-title {
-      color: #E2E4EC;
-    }
-
-    // 条形轨道（横向 div 条形图底色）
-    .bar-track,
+    // 兜底非 scoped 条形轨道
     .acc-bar,
     .global-bar {
       background: #2A2B3E;
-    }
-
-    .stats-card .bar-list .bar-row {
-      .bar-label {
-        color: #C7C9D4;
-      }
-
-      .bar-value {
-        color: #9A9CB0;
-      }
     }
 
     .rank-list .rank-row {
@@ -538,6 +604,20 @@ html.dark {
               color: #7DD87D;
             }
           }
+        }
+      }
+
+      .rank-score {
+        .acc {
+          color: #A78BFA;
+
+          &.err {
+            color: #FF7B7B;
+          }
+        }
+
+        .att {
+          color: #7A7C8C;
         }
       }
     }
