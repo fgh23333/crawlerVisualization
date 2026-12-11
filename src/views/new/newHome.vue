@@ -97,7 +97,7 @@
                     </template>
                 </el-popover>
 
-                <!-- 关于 -->
+                <!-- 更多 -->
                 <el-popover
                     placement="top"
                     :width="180"
@@ -112,6 +112,10 @@
                             <router-link to="/newHome/about" class="popover-item" @click="showMorePopover = false">
                                 <el-icon><InfoFilled /></el-icon>
                                 <span>关于</span>
+                            </router-link>
+                            <router-link to="/" class="popover-item" @click="showMorePopover = false">
+                                <el-icon><Back /></el-icon>
+                                <span>返回旧版</span>
                             </router-link>
                             <!-- 字号档位：body 级 CSS zoom 等比缩放（问卷 #180） -->
                             <div class="popover-title">字号</div>
@@ -197,7 +201,7 @@
 <script>
 import AIDiagnosisModal from '@/components/AIDiagnosisModal.vue'
 import { ElMessage } from 'element-plus'
-import { Monitor, MagicStick, Star, Grid, Cpu, More, InfoFilled, ChatSquare, TrendCharts, MoonNight, Sunny, Refresh } from '@element-plus/icons-vue'
+import { Monitor, MagicStick, Star, Grid, Cpu, More, InfoFilled, ChatSquare, TrendCharts, MoonNight, Sunny, Refresh, Back } from '@element-plus/icons-vue'
 import { useAiStore } from '@/stores/ai'
 import { isDark, toggleTheme } from '@/utils/theme'
 import { ZOOM_GEARS, getStoredZoom, setZoom, getDefaultShowAnswer, setDefaultShowAnswer } from '@/utils/uiPrefs'
@@ -317,7 +321,7 @@ export default {
     },
     components: {
         AIDiagnosisModal,
-        Monitor, MagicStick, Star, Grid, Cpu, More, InfoFilled, ChatSquare, TrendCharts, MoonNight, Sunny, Refresh
+        Monitor, MagicStick, Star, Grid, Cpu, More, InfoFilled, ChatSquare, TrendCharts, MoonNight, Sunny, Refresh, Back
     }
 }
 </script>
