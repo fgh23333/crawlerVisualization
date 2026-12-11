@@ -65,42 +65,18 @@
                     <span class="icon-label">数据统计</span>
                 </router-link>
 
-                <!-- 其他题库 -->
-                <el-popover
-                    placement="top"
-                    :width="200"
-                    trigger="click"
-                    popper-class="sidebar-popover"
-                    :teleported="false"
-                    v-model:visible="showLibPopover"
-                >
-                    <template #default>
-                        <div class="popover-menu">
-                            <div class="popover-title">专业课 / 其他题库</div>
-                            <router-link to="/ncre3" class="popover-item" @click="showLibPopover = false">
-                                <el-icon><Monitor /></el-icon>
-                                <span>计算机三级题库</span>
-                            </router-link>
-                            <router-link to="/computer-question" class="popover-item" @click="showLibPopover = false">
-                                <el-icon><Cpu /></el-icon>
-                                <span>计算机组成原理</span>
-                            </router-link>
-                        </div>
-                    </template>
-                    <template #reference>
-                        <div class="icon-btn" :class="{ active: showLibPopover }">
-                            <div class="icon-wrap">
-                                <el-icon :size="20"><Grid /></el-icon>
-                            </div>
-                            <span class="icon-label">其他题库</span>
-                        </div>
-                    </template>
-                </el-popover>
+                <!-- 返回旧版 -->
+                <router-link to="/" class="icon-btn">
+                    <div class="icon-wrap">
+                        <el-icon :size="20"><Back /></el-icon>
+                    </div>
+                    <span class="icon-label">返回旧版</span>
+                </router-link>
 
                 <!-- 更多 -->
                 <el-popover
                     placement="top"
-                    :width="180"
+                    :width="200"
                     trigger="click"
                     popper-class="sidebar-popover"
                     :teleported="false"
@@ -108,14 +84,19 @@
                 >
                     <template #default>
                         <div class="popover-menu">
+                            <div class="popover-title">专业课 / 其他题库</div>
+                            <router-link to="/ncre3" class="popover-item" @click="showMorePopover = false">
+                                <el-icon><Monitor /></el-icon>
+                                <span>计算机三级题库</span>
+                            </router-link>
+                            <router-link to="/computer-question" class="popover-item" @click="showMorePopover = false">
+                                <el-icon><Cpu /></el-icon>
+                                <span>计算机组成原理</span>
+                            </router-link>
                             <div class="popover-title">更多</div>
                             <router-link to="/newHome/about" class="popover-item" @click="showMorePopover = false">
                                 <el-icon><InfoFilled /></el-icon>
                                 <span>关于</span>
-                            </router-link>
-                            <router-link to="/" class="popover-item" @click="showMorePopover = false">
-                                <el-icon><Back /></el-icon>
-                                <span>返回旧版</span>
                             </router-link>
                             <!-- 字号档位：body 级 CSS zoom 等比缩放（问卷 #180） -->
                             <div class="popover-title">字号</div>
@@ -201,7 +182,7 @@
 <script>
 import AIDiagnosisModal from '@/components/AIDiagnosisModal.vue'
 import { ElMessage } from 'element-plus'
-import { Monitor, MagicStick, Star, Grid, Cpu, More, InfoFilled, ChatSquare, TrendCharts, MoonNight, Sunny, Refresh, Back } from '@element-plus/icons-vue'
+import { Monitor, MagicStick, Star, Cpu, More, InfoFilled, ChatSquare, TrendCharts, MoonNight, Sunny, Refresh, Back } from '@element-plus/icons-vue'
 import { useAiStore } from '@/stores/ai'
 import { isDark, toggleTheme } from '@/utils/theme'
 import { ZOOM_GEARS, getStoredZoom, setZoom, getDefaultShowAnswer, setDefaultShowAnswer } from '@/utils/uiPrefs'
@@ -242,7 +223,6 @@ export default {
             ],
             value1: false,
             value2: false,
-            showLibPopover: false,
             showMorePopover: false,
             // 夜间模式：初始态由 index.html 引导脚本 + initTheme 决定，这里只读现值
             isDarkMode: isDark(),
@@ -321,7 +301,7 @@ export default {
     },
     components: {
         AIDiagnosisModal,
-        Monitor, MagicStick, Star, Grid, Cpu, More, InfoFilled, ChatSquare, TrendCharts, MoonNight, Sunny, Refresh, Back
+        Monitor, MagicStick, Star, Cpu, More, InfoFilled, ChatSquare, TrendCharts, MoonNight, Sunny, Refresh, Back
     }
 }
 </script>
