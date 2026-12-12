@@ -20,6 +20,8 @@
   - **标记 (Marks)**：与收藏并列的标记按钮，用于额外标注重点题；同样持久化。
   - **学习记录 (User Records)**：统计做题次数、错题次数与最近错题日期。
   - **学习统计 (Stats)**：累计作答 / 正确率 / 待复习 / 考试趋势折线、科目与题型正确率条形（含「已刷 x/y 题」覆盖率）、正确率榜单、全站高频错题（匿名聚合）。
+- **随机练习 / 顺序练习**：支持全站自由选科随机抽题、按序逐题练习与逐题视图；全局默认展开答案可配置。
+- **AI 与浏览器代理**：聊天页支持端侧（内置）AI 离线问答，注入站点使用指南与题库实时统计；接入 WebMCP 工具接口，关于页提供状态自测卡。
 - **背题筛选**：判断/单选/多选列表按标准答案过滤（如只看「答案=错误」的判断题、含选项 A 的多选），应对抱佛脚背题场景。
 - **刷题进度**：列表面包屑实时显示「已刷 x/y 题 · 正确率 z%」；练习筛选、搜索、作答与滚动位置随会话快照断点续刷，考试中途退出自动存档恢复。
 - **练习模式 (Practice Mode)**：逐题作答、即时反馈正误，错题自动收录。
@@ -88,6 +90,22 @@
    pnpm build
    ```
    产物输出到 `dist/`。可用 `pnpm preview` 在本地预览。
+
+5. **测试与检查**
+   ```bash
+   pnpm test           # Vitest 单测 / 功能路由冒烟测试
+   node scripts/e2e-smoke.mjs   # Playwright E2E 冒烟（需先构建/预览）
+   ```
+   CI 位于 `.github/`，包含功能路由冒烟与 E2E 检查。
+
+## ☁️ 部署与后端 (Deployment)
+
+前端部署在 Cloudflare Pages，题库数据运行时从 R2 拉取（`VITE_DATA_URL`，支持热更新）。`functions/api/` 为 Pages Functions：
+
+- `decisions.js` — AI 错因洞察（Workers AI）
+- `wrongstats.js` — 匿名错题计数（D1，幂等去重 + 限流；迁移见 `migrations/`）
+
+更多开发约定见 [CLAUDE.md](CLAUDE.md) 与 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 📂 项目结构 (Project Structure)
 
