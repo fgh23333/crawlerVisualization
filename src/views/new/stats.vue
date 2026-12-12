@@ -199,7 +199,12 @@
         <!-- 全站高频错题：匿名计数汇总（放在本地记录分支外，无本地记录也能看） -->
         <div class="stats-card">
             <div class="card-head">
-                <span class="card-title">全站高频错题（匿名汇总）</span>
+                <span class="card-title">全站题目正确率榜（匿名汇总）</span>
+                <el-radio-group v-model="globalOrder" size="small" @change="fetchGlobalStats">
+                    <el-radio-button value="errors">错得最多</el-radio-button>
+                    <el-radio-button value="rate">错误率最高</el-radio-button>
+                    <el-radio-button value="easy">正确率最高</el-radio-button>
+                </el-radio-group>
                 <el-select v-model="globalSubject" size="small" style="width: 130px" :teleported="false" @change="fetchGlobalStats">
                     <el-option v-for="opt in subjectOptions" :key="'g' + opt.value" :label="opt.label" :value="opt.value" />
                 </el-select>
@@ -230,7 +235,7 @@
                             </div>
                         </div>
                         <div class="rank-score">
-                            <span class="acc err">{{ accuracyText(row.rate) }}</span>
+                            <span class="acc" :class="{ err: globalOrder !== 'easy' }">{{ globalOrder === 'easy' ? '正确率 ' + accuracyText(1 - row.rate) : '错误率 ' + accuracyText(row.rate) }}</span>
                             <span class="att">全站 {{ row.attempts }} 次作答</span>
                         </div>
                     </div>
@@ -281,7 +286,7 @@ export default {
       globalRows: [],
       globalLoading: false,
       globalError: false,
-      globalSubject: '',
+      globalSubject: '', globalOrder: 'errors',
       expandedRows: {}
     }
   },
@@ -490,6 +495,7 @@ export default {
       try {
         const qs = new URLSearchParams({ limit: '20', min_attempts: '10' })
         if (this.globalSubject) qs.set('subject', this.globalSubject)
+        if (this.globalOrder !== 'errors') qs.set('order', this.globalOrder)
         const res = await fetch(`/api/wrongstats?${qs.toString()}`)
         if (!res.ok) throw new Error('HTTP ' + res.status)
         const data = await res.json()

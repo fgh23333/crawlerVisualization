@@ -103,6 +103,15 @@ export async function onRequestGet({ request, env }) {
     if (subject && !SUBJECTS.has(subject)) return json({ error: 'bad subject' }, 400)
     const limit = Math.min(Math.max(Math.trunc(Number(url.searchParams.get('limit')) || 20), 1), 200)
     const minAttempts = Math.max(Math.trunc(Number(url.searchParams.get('min_attempts')) || 10), 1)
+    // order：errors（默认，错误次数最多）/ rate（错误率最高）/ easy（错误率最低，即正确率最高）；白名单拼接，非法值回退默认
+    const orderKey = url.searchParams.get('order') || 'errors'
+    const ORDERS = {
+        errors: 'errors_sum DESC, attempts_sum DESC',
+        rate: 'CAST(errors_sum AS REAL) / attempts_sum DESC, attempts_sum DESC',
+        easy: 'CAST(errors_sum AS REAL) / attempts_sum ASC, attempts_sum DESC'
+    }
+    if (!Object.hasOwn(ORDERS, orderKey)) return json({ error: 'bad order' }, 400)
+    const orderBy = ORDERS[orderKey]
 
     // 边缘缓存 2 分钟：计数聚合分钟级新鲜度足够，同参请求不打 D1
     const cache = (typeof caches !== 'undefined' && caches.default) || null
@@ -115,10 +124,10 @@ export async function onRequestGet({ request, env }) {
         // subject 与否占位符编号不同，各建一条 SQL（D1 要求绑定数与占位符严格一致）
         const stmt = subject
             ? env.DB.prepare(
-                'SELECT question_id, subject, attempts_sum, errors_sum FROM question_stats WHERE subject = ?1 AND attempts_sum >= ?2 ORDER BY errors_sum DESC, attempts_sum DESC LIMIT ?3'
+                'SELECT question_id, subject, attempts_sum, errors_sum FROM question_stats WHERE subject = ?1 AND attempts_sum >= ?2 ORDER BY ' + orderBy + ' LIMIT ?3'
             ).bind(subject, minAttempts, limit)
             : env.DB.prepare(
-                'SELECT question_id, subject, attempts_sum, errors_sum FROM question_stats WHERE attempts_sum >= ?1 ORDER BY errors_sum DESC, attempts_sum DESC LIMIT ?2'
+                'SELECT question_id, subject, attempts_sum, errors_sum FROM question_stats WHERE attempts_sum >= ?1 ORDER BY ' + orderBy + ' LIMIT ?2'
             ).bind(minAttempts, limit)
         const { results } = await stmt.all()
         const items = (results || []).map(row => ({

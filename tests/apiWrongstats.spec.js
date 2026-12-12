@@ -131,6 +131,19 @@ describe('functions/api/wrongstats GET（聚合查询）', () => {
         ])
     })
 
+    it('order 白名单：rate / easy 走错误率排序，非法值 → 400', async () => {
+        const r1 = makeDb({ getResults: rows })
+        expect((await get({ DB: r1.db }, '?order=rate')).status).toBe(200)
+        expect(r1.calls.sqls[0]).toContain('errors_sum AS REAL) / attempts_sum DESC')
+        const r2 = makeDb({ getResults: rows })
+        await get({ DB: r2.db }, '?order=easy')
+        expect(r2.calls.sqls[0]).toContain('errors_sum AS REAL) / attempts_sum ASC')
+        const r3 = makeDb({ getResults: rows })
+        await get({ DB: r3.db })
+        expect(r3.calls.sqls[0]).toContain('ORDER BY errors_sum DESC')
+        expect((await get({ DB: makeDb().db }, '?order=1;drop')).status).toBe(400)
+    })
+
     it('科目过滤走 subject = ?1 分支；非法科目 → 400', async () => {
         const { db, calls } = makeDb({ getResults: rows })
         const res = await get({ DB: db }, '?subject=Marx&limit=5&min_attempts=8')

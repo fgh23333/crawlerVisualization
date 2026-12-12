@@ -9,6 +9,12 @@
                     <span class="score-total">/ {{ length }}</span>
                 </div>
                 <div class="score-rate">正确率 {{ accuracyPct }}%</div>
+                <div class="score-scaled">
+                    折算成绩 <strong>{{ scaledScore }}</strong> / {{ fullScore }} 分
+                    <el-radio-group v-model="fullScore" size="small" class="full-score-select" @change="onFullScoreChange">
+                        <el-radio-button v-for="n in fullScoreOptions" :key="n" :value="n">{{ n }}分制</el-radio-button>
+                    </el-radio-group>
+                </div>
                 <div class="score-meta">
                     <span v-if="durationSeconds > 0">用时 {{ formattedDuration }}</span>
                     <span>{{ wrongCollectedText }}</span>
@@ -34,6 +40,7 @@
 <script>
 import { useQuestionStore } from '@/stores/question'
 import { ElMessageBox } from 'element-plus'
+import { FULL_SCORE_OPTIONS, getStoredFullScore, setStoredFullScore, scaleScore } from '@/utils/scoreScale'
 
 export default {
     setup() {
@@ -59,6 +66,8 @@ export default {
     data() {
         return {
             status: [],
+            fullScore: getStoredFullScore(),
+            fullScoreOptions: FULL_SCORE_OPTIONS,
             length: '',
             submitted: false
         }
@@ -94,6 +103,10 @@ export default {
         accuracyPct() {
             if (!this.length) return 0;
             return Math.round((this.store.score / this.length) * 100);
+        },
+        scaledScore() {
+            const v = scaleScore(this.store.score, this.length, this.fullScore);
+            return v === null ? '—' : v;
         },
         formattedDuration() {
             const m = Math.floor(this.durationSeconds / 60);
@@ -148,6 +161,9 @@ export default {
         }
     },
     methods: {
+        onFullScoreChange(n) {
+            setStoredFullScore(n);
+        },
         isAnswered(answer) {
             if (Array.isArray(answer)) {
                 return answer.length > 0
@@ -256,6 +272,14 @@ export default {
                     font-size: 18px;
                     color: #8F95B2;
                 }
+            }
+
+            .score-scaled {
+                margin-top: 6px;
+                text-align: center;
+                font-size: 14px;
+                strong { font-size: 18px; color: #6C5DD3; }
+                .full-score-select { margin-left: 10px; vertical-align: middle; }
             }
 
             .score-rate {
