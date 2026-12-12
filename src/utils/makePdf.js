@@ -52,7 +52,7 @@ export const makePdf = async (method, data, pdfTitle, store, message, hideAnswer
     const pdfMake = pdfMakeModule.default || pdfMakeModule;
 
     message('文件生成中...');
-    const options = ['A', 'B', 'C', 'D', 'E'];
+    const options = 'ABCDEFGHIJKL'.split('');
     let fonts;
     try {
         fonts = await loadVfsText();
@@ -121,7 +121,7 @@ export const makePdf = async (method, data, pdfTitle, store, message, hideAnswer
                     text: "\t答案 | " + item.answer, fontSize: 14
                 })
             }
-        } else if (item.option.length > 3 && item.answer.length > 1) {
+        } else if (item.option.length > 2 && item.answer.length > 1) {
             temp.push({
                 text: index + 1 + "、[多选]" + item.questionStem, fontSize: 14
             })
@@ -135,7 +135,7 @@ export const makePdf = async (method, data, pdfTitle, store, message, hideAnswer
                     text: "\t答案 | " + item.answer, fontSize: 14
                 })
             }
-        } else if (item.option.length == 4 && item.answer.length == 1) {
+        } else if (item.option.length > 2 && item.answer.length == 1) {
             temp.push({
                 text: index + 1 + "、[单选]" + item.questionStem, fontSize: 14
             })

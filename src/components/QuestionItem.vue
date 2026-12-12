@@ -26,7 +26,7 @@ const props = defineProps({
   practiceInsight: { type: String, default: '' }
 })
 
-const emit = defineEmits(['toggle-answer', 'toggle-fav', 'toggle-mark', 'submit-practice', 'ask-ai'])
+const emit = defineEmits(['toggle-answer', 'toggle-fav', 'toggle-mark', 'submit-practice', 'ask-ai', 'find-similar'])
 
 const options = ['A', 'B', 'C', 'D', 'E']
 const type = computed(() => getQuestionType(props.question))
@@ -88,6 +88,9 @@ onBeforeUnmount(() => { if (_aiParseTimer) clearTimeout(_aiParseTimer) })
                 stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
             </svg>
             <span class="fav-text">{{ isFav ? '已收藏' : '收藏' }}</span>
+          </button>
+          <button class="fav-btn" @click="emit('find-similar')" type="button" title="用本题题干搜索相似题">
+            <span class="fav-text">找相似</span>
           </button>
           <button v-if="aiAvailable" class="fav-btn ai-analyze-btn" :class="{ 'is-ai-loading': aiLoading }" @click="emit('ask-ai')" type="button">
             <svg class="fav-icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">

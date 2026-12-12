@@ -62,6 +62,9 @@
               <el-dropdown-menu>
                 <el-dropdown-item command="savePDF">导出PDF</el-dropdown-item>
                 <el-dropdown-item command="savePDFNoAnswer">导出PDF（无答案）</el-dropdown-item>
+                <el-dropdown-item command="saveWord" divided>导出Word</el-dropdown-item>
+                <el-dropdown-item command="saveWordNoAnswer">导出Word（无答案）</el-dropdown-item>
+                <el-dropdown-item command="saveCsv">导出Excel（CSV）</el-dropdown-item>
                 <el-dropdown-item command="printPDF" divided>打印题库</el-dropdown-item>
                 <el-dropdown-item command="printPDFNoAnswer">打印题库（无答案）</el-dropdown-item>
               </el-dropdown-menu>
@@ -107,6 +110,7 @@
             @toggle-answer="toggleAnswer(activeSingleIndex)"
             @toggle-fav="toggleFav(activeSingleQuestion, activeSingleIndex)"
             @toggle-mark="toggleMark(activeSingleQuestion)"
+          @find-similar="findSimilar(activeSingleQuestion)"
             @submit-practice="val => submitPractice(activeSingleIndex, val)"
             @ask-ai="askAI(activeSingleQuestion, activeSingleIndex)" />
         </div>
@@ -147,6 +151,7 @@
             @toggle-answer="toggleAnswer(i)"
             @toggle-fav="toggleFav(item, i)"
             @toggle-mark="toggleMark(item)"
+          @find-similar="findSimilar(item)"
             @submit-practice="val => submitPractice(i, val)"
             @ask-ai="askAI(item, i)" />
         </div>
@@ -160,8 +165,9 @@
 import { useQuestionStore } from '@/stores/question'
 import { useAiStore } from '@/stores/ai'
 import { loadQuestionBank } from '@/utils/loadJson'
-import Fuse from 'fuse.js';
+import { searchQuestions, similarQuery } from '@/utils/searchQuestions';
 import { makePdf } from "@/utils/makePdf";
+import { downloadCsv, downloadWord } from "@/utils/exportQuestions";
 import { ElMessage } from 'element-plus'
 import QuestionItem from '@/components/QuestionItem.vue'
 import { Operation } from '@element-plus/icons-vue'
@@ -630,8 +636,7 @@ export default {
           this.searchWord = s.searchWord;
           this.onSearch = s.onSearch || false;
           if (this.searchWord) {
-            const fuse = new Fuse(this.list, { keys: ['questionStem'] });
-            let found = fuse.search(this.searchWord).map(r => r.item);
+            let found = searchQuestions(this.list, this.searchWord);
             // 恢复时同样叠加背题筛选，保证与离开前的列表一致
             found = this.answerFilter ? filterByAnswer(found, this.answerFilter, this.type) : found;
             this.showList = found;
@@ -806,6 +811,14 @@ export default {
       this.showList = [...filteredByAnswer];
       this.initShowAnswers();
     },
+    // 找相似题：用该题题干（前 40 字）作为查询词走现有搜索，结果可用搜索框清除
+    findSimilar(question) {
+      const q = similarQuery(question);
+      if (!q) return;
+      this.searchWord = q;
+      this.search();
+      if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
     handleCommand(e) {
       let title = "题库";
 
@@ -821,6 +834,15 @@ export default {
       }
       if (!this.lesson && !this.onSearch) {
         title = `收藏夹-共${this.list.length}题`
+      }
+      if (e === "saveWord" || e === "saveWordNoAnswer" || e === "saveCsv") {
+        if (!this.showList.length) {
+          ElMessage.warning('当前列表为空，无可导出的题目');
+          return;
+        }
+        if (e === "saveCsv") downloadCsv(this.showList, title);
+        else downloadWord(this.showList, title, { withAnswer: e === "saveWord" });
+        return;
       }
       if (e === "savePDF") {
         makePdf("save", this.showList, title, null, ElMessage);
@@ -950,11 +972,7 @@ export default {
       }
     },
     search() {
-      const fuseOptions = {
-        keys: ['questionStem']
-      };
-      const fuse = new Fuse(this.list, fuseOptions);
-      let temp = this.searchWord ? fuse.search(this.searchWord).map(result => result.item) : this.list;
+      let temp = this.searchWord ? searchQuestions(this.list, this.searchWord) : this.list;
       // 背题筛选与搜索叠加：搜索结果之上再按答案过滤
       temp = this.answerFilter ? filterByAnswer(temp, this.answerFilter, this.type) : temp;
       this.showList = [...temp]
