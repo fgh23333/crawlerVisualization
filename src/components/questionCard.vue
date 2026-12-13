@@ -31,6 +31,11 @@
           </template>
         </div>
         <div class="rightplace">
+          <!--          知识点筛选：按教材章节主题刷题（标签文件缺失时不显示）-->
+          <el-select v-if="knowledgeOpts.length" v-model="knowledgeFilter" class="answer-filter" size="small" multiple
+            collapse-tags collapse-tags-tooltip clearable placeholder="知识点" style="width: 170px" :teleported="false">
+            <el-option v-for="opt in knowledgeOpts" :key="opt.value" :label="opt.label" :value="opt.value" :title="opt.desc" />
+          </el-select>
           <!--          背题模式：按标准答案筛选（判断/单选/多选页显示，总题库与收藏夹隐藏）-->
           <el-select v-if="answerOptions.length" v-model="answerFilter" class="answer-filter" size="small" clearable
             placeholder="背题筛选" style="width: 118px" :teleported="false">
@@ -95,7 +100,7 @@
         <div class="questionCover single-card-wrap" :id="'qcard-' + activeSingleIndex">
           <QuestionItem
             :key="(activeSingleQuestion.id ?? '') + '-' + activeSingleIndex"
-            :question="activeSingleQuestion" :seq="activeSingleIndex + 1"
+            :question="activeSingleQuestion" :seq="activeSingleIndex + 1" :knowledgeLabel="knowledgeLabelOf(activeSingleQuestion)"
             :practice-mode="practiceMode"
             :show-answer="showAnswers[activeSingleIndex]"
             :practice-result="practiceResults[activeSingleIndex] || null"
@@ -136,7 +141,7 @@
         <div class="questionCover" v-for="(item, i) in showList" :key="i" :id="'qcard-' + i"
           @mouseenter="hoveredIndex = i" @mouseleave="hoveredIndex = null">
           <QuestionItem
-            :question="item" :seq="i + 1"
+            :question="item" :seq="i + 1" :knowledgeLabel="knowledgeLabelOf(item)"
             :practice-mode="practiceMode"
             :show-answer="showAnswers[i]"
             :practice-result="practiceResults[i] || null"
@@ -173,6 +178,7 @@ import QuestionItem from '@/components/QuestionItem.vue'
 import { Operation } from '@element-plus/icons-vue'
 import { getQuestionType, TYPE_LABEL } from '@/utils/questionType'
 import { answerOptionsFor, filterByAnswer } from '@/utils/answerFilter'
+import { loadKnowledge, knowledgeOptions, filterByKnowledge, knowledgeNamesOf } from '@/utils/knowledge'
 import { listProgress } from '@/utils/statsAggregate'
 import { buildQuestionAnalysisPrompt } from '@/utils/builtinAI'
 import { sortWrongByDue, clampTimeMs, PRACTICE_TIME_MAX_MS } from '@/utils/mastery'
@@ -204,6 +210,8 @@ export default {
       practiceAnswers: {},  // { index: answer }
       practiceResults: {},  // { index: { isCorrect, userAnswer } }
       answerFilter: '',  // 背题模式：按标准答案筛选（'正确'/'错误'/选项字母），空为不过滤
+      knowledge: null,   // 知识点标签数据（public/knowledge/<科目>.json），加载失败为 null 并隐藏筛选
+      knowledgeFilter: [], // 所选知识点 key（多选、命中任一即保留），空为不过滤
       // 端侧 AI 剖析：按下标与会话对齐（刷新即失，历史结果走 store 的 LRU 缓存）
       aiAnalyses: {},       // { index: 剖析文本（流式回填） }
       aiLoadingMap: {},     // { index: 生成中 }
@@ -304,6 +312,10 @@ export default {
   },
   computed: {
     // 背题筛选选项：仅单一题型页展示（判断/单选/多选）；总题库、收藏夹隐藏
+    knowledgeOpts() {
+      if (this.$route.path === '/newHome/favorites') return []
+      return knowledgeOptions(this.knowledge, this.list)
+    },
     answerOptions() {
       if (this.$route.path === '/newHome/favorites') return []
       return answerOptionsFor(this.type, this.list)
@@ -432,6 +444,7 @@ export default {
       this.searchWord = ""
       this.onSearch = false
       this.answerFilter = ""
+      this.knowledgeFilter = []
       this.currentCardIdx = 0
       this.practiceAnswers = {}
       this.practiceResults = {}
@@ -465,6 +478,24 @@ export default {
         }
       },
       deep: true,
+    },
+    // 监听知识点筛选：与答案筛选、搜索共用重建路径
+    knowledgeFilter: {
+      handler() {
+        if (!this._restoringSession) this.currentCardIdx = 0;
+        if (this.onSearch) {
+          this.search();
+        } else {
+          this.updateShowList();
+        }
+        this.debouncedSaveSession();
+      },
+      deep: true,
+    },
+    // 科目变化时加载该科知识点标签（静态文件，失败静默降级）
+    lesson: {
+      immediate: true,
+      handler(l) { this.loadKnowledgeFor(l); }
     },
     // 监听背题答案筛选：与搜索/筛选共用重建路径
     answerFilter() {
@@ -607,6 +638,7 @@ export default {
         searchWord: this.searchWord,
         onSearch: this.onSearch,
         answerFilter: this.answerFilter,
+        knowledgeFilter: this.knowledgeFilter,
         practiceMode: this.practiceMode,
         singleViewMode: this.singleViewMode,
         currentCardIdx: this.activeSingleIndex,
@@ -632,6 +664,7 @@ export default {
         const s = JSON.parse(raw);
         if (s.subjectFocus) this.subjectFocus = s.subjectFocus;
         if (s.answerFilter) this.answerFilter = s.answerFilter;
+        if (Array.isArray(s.knowledgeFilter)) this.knowledgeFilter = s.knowledgeFilter;
         if (s.searchWord) {
           this.searchWord = s.searchWord;
           this.onSearch = s.onSearch || false;
@@ -639,6 +672,7 @@ export default {
             let found = searchQuestions(this.list, this.searchWord);
             // 恢复时同样叠加背题筛选，保证与离开前的列表一致
             found = this.answerFilter ? filterByAnswer(found, this.answerFilter, this.type) : found;
+            found = filterByKnowledge(found, this.knowledge, this.knowledgeFilter);
             this.showList = found;
           }
         }
@@ -808,8 +842,24 @@ export default {
         ? filterByAnswer(filteredBySubject, this.answerFilter, this.type)
         : filteredBySubject;
 
-      this.showList = [...filteredByAnswer];
+      this.showList = [...filterByKnowledge(filteredByAnswer, this.knowledge, this.knowledgeFilter)];
       this.initShowAnswers();
+    },
+    // 加载知识点标签：仅思政九科列表页
+    async loadKnowledgeFor(lesson) {
+      this.knowledge = null;
+      if (!lesson || !this.subjectShow.includes(lesson)) return;
+      const data = await loadKnowledge(lesson);
+      if (this.lesson === lesson) {
+        this.knowledge = data;
+        if (this.knowledgeFilter.length) {
+          if (this.onSearch) this.search();
+          else this.updateShowList();
+        }
+      }
+    },
+    knowledgeLabelOf(q) {
+      return knowledgeNamesOf(q, this.knowledge).join(' · ');
     },
     // 找相似题：用该题题干（前 40 字）作为查询词走现有搜索，结果可用搜索框清除
     findSimilar(question) {
@@ -975,6 +1025,7 @@ export default {
       let temp = this.searchWord ? searchQuestions(this.list, this.searchWord) : this.list;
       // 背题筛选与搜索叠加：搜索结果之上再按答案过滤
       temp = this.answerFilter ? filterByAnswer(temp, this.answerFilter, this.type) : temp;
+      temp = filterByKnowledge(temp, this.knowledge, this.knowledgeFilter);
       this.showList = [...temp]
       this.onSearch = this.searchWord === "" ? false : true
       this.currentIndex = -1

@@ -17,6 +17,8 @@ const props = defineProps({
   isMarked: { type: Boolean, default: false },
   isFavoritesView: { type: Boolean, default: false },
   subjectLabel: { type: String, default: '' },
+  // 知识点名称（主标签在前，以 · 连接），空串不渲染
+  knowledgeLabel: { type: String, default: '' },
   // 端侧 AI 剖析：文本与加载态由父组件注入（组件保持纯展示）
   aiText: { type: String, default: '' },
   aiLoading: { type: Boolean, default: false },
@@ -109,6 +111,7 @@ onBeforeUnmount(() => { if (_aiParseTimer) clearTimeout(_aiParseTimer) })
           <span>{{ TYPE_LABEL[type] }}</span>
           <span v-if="collectedLabel" class="collected-tag">{{ collectedLabel }}</span>
           <span v-if="question.isHighFreq" class="freq-tag">高频</span>
+          <span v-if="knowledgeLabel" class="knowledge-tag" :title="'知识点：' + knowledgeLabel">{{ knowledgeLabel }}</span>
         </div>
         <div class="questionStem">{{ question.questionStem }}</div>
 
@@ -461,7 +464,7 @@ onBeforeUnmount(() => { if (_aiParseTimer) clearTimeout(_aiParseTimer) })
 
       .questionType {
         letter-spacing: 3px;
-        height: 30px;
+        min-height: 30px;
         line-height: 30px;
         font-size: 18px;
         font-weight: bold;
@@ -476,6 +479,21 @@ onBeforeUnmount(() => { if (_aiParseTimer) clearTimeout(_aiParseTimer) })
           letter-spacing: 0.5px;
           color: #b3b3cc;
           vertical-align: 2px;
+        }
+
+        // 知识点标签（教材章节主题）
+        .knowledge-tag {
+          display: inline-block;
+          margin-left: 8px;
+          padding: 1px 8px;
+          border-radius: 10px;
+          font-size: 12px;
+          font-weight: normal;
+          letter-spacing: 0.5px;
+          line-height: 20px;
+          vertical-align: 4px;
+          color: #5F89D3;
+          background: rgba(95, 137, 211, 0.1);
         }
 
         // 高频题徽标（官方随机卷中出现权重高）
