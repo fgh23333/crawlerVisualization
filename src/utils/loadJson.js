@@ -9,46 +9,61 @@
 
 const DATA_URL = import.meta.env.VITE_DATA_URL || ''
 const CACHE_PREFIX = 'qb_'
+// fetchJson 路径一律以 '/' 开头，替换非字母数字后键名均为 'qb__...'，仅清理数据缓存，保留用户偏好
+const DATA_CACHE_PREFIX = 'qb__'
 const VERSION_KEY = 'qb_version'
 
 // ======================== 版本检查 ========================
 
-let versionChecked = false
+let versionPromise = null
 
-async function checkVersion() {
-  if (versionChecked || !DATA_URL) return
-  versionChecked = true
+function ensureVersionChecked() {
+  if (!DATA_URL) return Promise.resolve()
+  if (versionPromise) return versionPromise
 
-  try {
-    const res = await fetch(`${DATA_URL}/version.json`, { cache: 'no-cache' })
-    if (!res.ok) return
-    const { version } = await res.json()
-    const old = localStorage.getItem(VERSION_KEY)
-    if (version !== old) {
-      // 数据版本变了，清掉旧缓存
-      clearDataCache()
-      localStorage.setItem(VERSION_KEY, version)
+  versionPromise = (async () => {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+    const timer = controller ? setTimeout(() => controller.abort(), 2500) : null
+    try {
+      const res = await fetch(`${DATA_URL}/version.json?t=${Date.now()}`, {
+        cache: 'no-store',
+        ...(controller ? { signal: controller.signal } : {})
+      })
+      if (!res.ok) return
+      const { version } = await res.json()
+      const old = localStorage.getItem(VERSION_KEY)
+      if (version && version !== old) {
+        // 数据版本变了，清掉旧题库缓存
+        clearDataCache()
+        localStorage.setItem(VERSION_KEY, version)
+      }
+    } catch {
+      // 网络异常或超时时静默跳过，继续使用现有缓存
+    } finally {
+      if (timer) clearTimeout(timer)
     }
-  } catch {
-    // 网络异常时静默跳过，继续用缓存
-  }
+  })()
+
+  return versionPromise
 }
 
 function clearDataCache() {
   const keys = []
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i)
-    if (k?.startsWith(CACHE_PREFIX)) keys.push(k)
+    if (k?.startsWith(DATA_CACHE_PREFIX)) keys.push(k)
   }
   keys.forEach(k => localStorage.removeItem(k))
 }
 
-// 启动时后台检查一次版本
-checkVersion()
+// 启动时后台预热版本检查
+ensureVersionChecked()
 
 // ======================== 数据加载 ========================
 
 async function fetchJson(path) {
+  // 首次读缓存前等待版本校验完成，避免首屏误命中已过期的本地题库缓存
+  await ensureVersionChecked()
   const url = DATA_URL ? `${DATA_URL}${path}` : path
   const cacheKey = CACHE_PREFIX + path.replace(/[^a-zA-Z0-9]/g, '_')
 

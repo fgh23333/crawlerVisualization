@@ -25,8 +25,9 @@
                         active-text="高频加权" inactive-text="均匀" active-color="#E8821E">
                     </el-switch>
                     <el-button v-if="isRandomMode" size="small" plain type="primary"
-                        class="refresh-random-btn" :loading="refreshingRandom || loadingExam" @click="refreshRandomQuiz">
-                        换一批
+                        class="refresh-random-btn" :disabled="draftSubjects.length === 0"
+                        :loading="refreshingRandom || loadingExam" @click="refreshRandomQuiz">
+                        重新随机
                     </el-button>
                     <div class="exam-timer" :class="{ 'timer-warning': timerSeconds >= 1800 }">
                         <el-icon><Timer /></el-icon>
@@ -55,10 +56,10 @@
                     <el-button size="small" text @click="invertSubjects">反选</el-button>
                     <el-button size="small" text @click="clearSubjects"
                         :disabled="draftSubjects.length === 0">清空</el-button>
-                    <el-button v-if="hasSubjectChanges" size="small" type="primary" class="rsb-apply-btn"
+                    <el-button size="small" type="primary" :plain="!hasSubjectChanges" class="rsb-apply-btn"
                         :disabled="draftSubjects.length === 0" :loading="refreshingRandom || loadingExam"
                         @click="refreshRandomQuiz">
-                        按所选抽题
+                        {{ hasSubjectChanges ? '按所选抽题' : '重新随机' }}
                     </el-button>
                 </div>
             </div>
@@ -116,9 +117,9 @@
             </el-col>
             <el-col :xs="24" :sm="24" :md="7" :lg="6">
                 <div class="grid-content examRecord">
-                    <examRecord @examStatus="disableOpts" @jump="jumpToExamQuestion"
+                    <examRecord @examStatus="disableOpts" @jump="jumpToExamQuestion" @redraw="refreshRandomQuiz"
                         :activeIndex="singleViewMode ? activeSingleIndex : -1"
-                        :autoSave="autoSave" :durationSeconds="timerSeconds"
+                        :autoSave="autoSave" :durationSeconds="timerSeconds" :allowRedraw="isRandomMode"
                         :key="$route.fullPath + ':' + examRenderSeq"></examRecord>
                 </div>
             </el-col>
@@ -390,6 +391,9 @@ export default {
         },
         onWeightedChange(val) {
             localStorage.setItem('qb_weighted_quiz', val ? '1' : '0');
+            if (this.isRandomMode && this.draftSubjects.length > 0) {
+                this.refreshRandomQuiz();
+            }
         },
         onSingleViewChange(val) {
             this.singleViewMode = setExamSingleView(val);
@@ -425,23 +429,12 @@ export default {
                 this.stepExamSingle(-1);
             }
         },
-        // 随机练习一键换一批 / 按所选科目抽题：未提交且已有作答时二次确认，防止误清
+        // 随机练习一键重新随机 / 按所选科目抽题：触发即全部清空并立即重抽
         async refreshRandomQuiz() {
             const nextSubjects = normalizeSubjectSelection(this.draftSubjects);
             if (nextSubjects.length === 0) {
                 ElMessage.warning('请至少选择一个科目');
                 return;
-            }
-            if (!this.examStatus && countAnswered(this.store.answerList) > 0) {
-                try {
-                    await ElMessageBox.confirm('当前已有未提交作答，确定重新抽题吗？', '换一批', {
-                        confirmButtonText: '重新抽题',
-                        cancelButtonText: '取消',
-                        type: 'warning'
-                    });
-                } catch {
-                    return;
-                }
             }
             if (this._snapTimer) {
                 clearTimeout(this._snapTimer);
@@ -451,7 +444,10 @@ export default {
             setStoredRandomSubjects(nextSubjects);
             // 兼容路由（/exam/:lesson/random）或带 ?subjects 参数时切回统一的随机练习路径
             if (this.$route.params.lesson !== 'all' || this.$route.query.subjects !== undefined) {
+                this.examStatus = false;
                 this.store.answerList = [];
+                this.store.results = [];
+                this.store.score = null;
                 this.refreshingRandom = true;
                 try {
                     await this.$router.replace({ path: '/newHome/exam/all/random' });

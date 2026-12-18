@@ -664,6 +664,16 @@ html.dark {
       .probe-line {
         color: #9A9CB0;
       }
+
+      &.sync-card {
+        background: #23223A;
+        border-color: #463E7A;
+      }
+
+      &.is-sync-highlight {
+        border-color: #A78BFA;
+        box-shadow: 0 0 0 2px rgba(167, 139, 250, 0.22);
+      }
     }
 
     .footer {
@@ -840,6 +850,47 @@ html.dark {
 
     .GitHub_icon {
       filter: invert(0.8);
+    }
+  }
+
+  .home-sync-banner {
+    background: linear-gradient(135deg, #211f38 0%, #1c2238 100%);
+    border-color: #4a4180;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+
+    .hsb-badge {
+      background: rgba(167, 139, 250, 0.18);
+      color: #C4B5FD;
+    }
+
+    .hsb-title {
+      color: #ECEEF5;
+    }
+
+    .hsb-desc {
+      color: #A4A7BC;
+    }
+
+    .hsb-btn {
+      background: #232433;
+      border-color: #463E7A;
+      color: #C4B5FD;
+
+      &:hover {
+        background: #2C2D44;
+        border-color: #A78BFA;
+      }
+
+      &.primary {
+        background: #6C5DD3;
+        border-color: #6C5DD3;
+        color: #ffffff;
+
+        &:hover {
+          background: #7C6CE8;
+          border-color: #7C6CE8;
+        }
+      }
     }
   }
 

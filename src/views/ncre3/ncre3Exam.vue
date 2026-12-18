@@ -8,6 +8,9 @@
       <h2 class="exam-title">理论题随机练习</h2>
       <div class="header-right">
         <el-switch v-model="autoSave" active-text="错题收录" inactive-text="" active-color="#6C5DD3" />
+        <el-button size="small" plain type="primary" :loading="refreshing || loading" @click="redrawRandom">
+          重新随机
+        </el-button>
         <div class="exam-timer" :class="{ 'timer-warning': timerSeconds >= 1800 }">
           <el-icon><Timer /></el-icon>
           <span>{{ formattedTime }}</span>
@@ -24,7 +27,8 @@
         <examCard v-for="(item, i) in questionList" :key="item.id" :question="item" :seq="i" :examStatus="examStatus" />
       </div>
       <div class="exam-sidebar">
-        <examRecord @examStatus="onExamStatus" :autoSave="autoSave" />
+        <examRecord :key="examRenderSeq" @examStatus="onExamStatus" @redraw="redrawRandom"
+          :autoSave="autoSave" :durationSeconds="timerSeconds" :allowRedraw="true" />
       </div>
     </div>
   </div>
@@ -47,10 +51,12 @@ const router = useRouter()
 const store = useQuestionStore()
 
 const loading = ref(true)
+const refreshing = ref(false)
 const questionList = ref([])
 const examStatus = ref(false)
 const autoSave = ref(true)
 const timerSeconds = ref(0)
+const examRenderSeq = ref(0)
 let timerInterval = null
 
 const formattedTime = computed(() => {
@@ -126,21 +132,22 @@ async function askRestore(snap) {
   }
 }
 
-onMounted(async () => {
-  window.addEventListener('beforeunload', onBeforeUnload)
-
-  // Reset store state
+async function loadExam({ skipSnapshot = false } = {}) {
+  if (snapTimer) { clearTimeout(snapTimer); snapTimer = null }
+  stopTimer()
+  timerSeconds.value = 0
   store.answerList = []
   store.results = []
   store.score = null
   examStatus.value = false
   examLogged = false
-  timerSeconds.value = 0
-  startTimer()
+  questionList.value = []
+  examRenderSeq.value += 1
+  loading.value = true
 
   try {
     // 未提交作答恢复：有本卷快照且已有作答 → 询问是否续答
-    const snap = loadExamSnapshot()
+    const snap = skipSnapshot ? null : loadExamSnapshot()
     if (snap && matchesSnapshot(snap, SNAP_META) && countAnswered(snap.answerList) > 0) {
       if (await askRestore(snap)) {
         store.restoreExamProgress(snap)
@@ -159,12 +166,29 @@ onMounted(async () => {
       store.loadQuestionBank(picked)
       questionList.value = picked
     }
+    startTimer()
   } catch (e) {
     console.error('Failed to load theory questions:', e)
     store.loadQuestionBank([])
   } finally {
     loading.value = false
   }
+}
+
+async function redrawRandom() {
+  if (snapTimer) { clearTimeout(snapTimer); snapTimer = null }
+  clearExamSnapshot()
+  refreshing.value = true
+  try {
+    await loadExam({ skipSnapshot: true })
+  } finally {
+    refreshing.value = false
+  }
+}
+
+onMounted(async () => {
+  window.addEventListener('beforeunload', onBeforeUnload)
+  await loadExam()
 })
 
 onBeforeUnmount(() => {

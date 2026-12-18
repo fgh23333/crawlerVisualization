@@ -29,26 +29,50 @@
           </p>
         </div>
 
+        <div class="home-sync-banner">
+          <div class="hsb-info">
+            <div class="hsb-head">
+              <span class="hsb-badge">跨设备防丢 · 强烈建议</span>
+              <span class="hsb-title">多端数据同步（仅存本机）</span>
+            </div>
+            <div class="hsb-desc">错题、收藏、学习进度与考试记录均仅存当前浏览器；换设备、换浏览器或清缓存前请生成同步码备份或迁移</div>
+          </div>
+          <div class="hsb-actions">
+            <router-link to="/newHome/about?sync=export" class="hsb-btn primary">生成同步码</router-link>
+            <router-link to="/newHome/about?sync=import" class="hsb-btn">导入同步码</router-link>
+          </div>
+        </div>
+
         <div class="home-quick-grid">
           <router-link to="/newHome/exam/all/random" class="home-quick-card primary">
             <span class="hq-badge">自由选科</span>
             <div class="hq-title">随机练习</div>
-            <div class="hq-desc">自由选定思政科目权重随机组卷，薄弱题优先强化</div>
+            <div class="hq-desc">自由选定 1~9 个思政科目组卷，支持高频加权与随时重新随机</div>
           </router-link>
-          <router-link to="/ncre3" class="home-quick-card">
-            <span class="hq-badge">专业课</span>
-            <div class="hq-title">计算机三级题库</div>
-            <div class="hq-desc">网络技术 / 数据库技术真题与随机练习</div>
+          <router-link to="/newHome/subject/Marx" class="home-quick-card">
+            <span class="hq-badge">分科复习</span>
+            <div class="hq-title">题库浏览与逐题背题</div>
+            <div class="hq-desc">左侧展开科目进入总题库或分题型，支持逐题、背题筛选、搜题与导出 PDF</div>
           </router-link>
-          <router-link to="/computer-question" class="home-quick-card">
-            <span class="hq-badge">专业课</span>
-            <div class="hq-title">计算机组成原理</div>
-            <div class="hq-desc">课程题库与知识图谱辅助梳理</div>
+          <router-link to="/newHome/chat" class="home-quick-card">
+            <span class="hq-badge">教材答疑</span>
+            <div class="hq-title">AI 助教对话</div>
+            <div class="hq-desc">检索思政教材辅助答疑，支持题卡一键 AI 剖析与错因分析</div>
+          </router-link>
+          <router-link to="/newHome/favorites" class="home-quick-card">
+            <span class="hq-badge">查漏补缺</span>
+            <div class="hq-title">错题本与收藏夹</div>
+            <div class="hq-desc">答错自动收录、星标收藏与标记整理，支持复习优先排序与 AI 归纳</div>
           </router-link>
           <router-link to="/newHome/stats" class="home-quick-card">
             <span class="hq-badge">数据看板</span>
             <div class="hq-title">学习统计与错题榜</div>
-            <div class="hq-desc">本地作答趋势、正确率与全站高频错题</div>
+            <div class="hq-desc">查看本地练习趋势、各科正确率与全站匿名汇总的高频错题</div>
+          </router-link>
+          <router-link to="/newHome/about" class="home-quick-card">
+            <span class="hq-badge">更多功能</span>
+            <div class="hq-title">设置与站点说明</div>
+            <div class="hq-desc">多端同步、字号缩放、夜间模式及计算机专业课题库（左侧「更多」菜单）</div>
           </router-link>
         </div>
       </div>
@@ -180,11 +204,106 @@ a:active {
   height: 16px;
 }
 
+.home-sync-banner {
+  margin-top: 18px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #f6f3ff 0%, #eef4ff 100%);
+  border: 1.5px solid #c9bff5;
+  box-shadow: 0 6px 18px rgba(108, 93, 211, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  text-align: left;
+  box-sizing: border-box;
+  opacity: 0;
+  animation: fadeInUp 0.5s ease-in-out forwards;
+  animation-delay: 0.7s;
+}
+
+.home-sync-banner .hsb-info {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+
+.home-sync-banner .hsb-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.home-sync-banner .hsb-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  color: #6c5dd3;
+  background: rgba(108, 93, 211, 0.14);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.home-sync-banner .hsb-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #2f2c42;
+}
+
+.home-sync-banner .hsb-desc {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #63677d;
+}
+
+.home-sync-banner .hsb-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.home-sync-banner .hsb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  background: #ffffff;
+  color: #6c5dd3;
+  border: 1px solid #cfc6f7;
+  transition: transform 0.16s, box-shadow 0.16s, background 0.16s, border-color 0.16s;
+  white-space: nowrap;
+}
+
+.home-sync-banner .hsb-btn:hover {
+  transform: translateY(-1px);
+  border-color: #6c5dd3;
+  background: #f4f1fe;
+  box-shadow: 0 4px 12px rgba(108, 93, 211, 0.16);
+}
+
+.home-sync-banner .hsb-btn.primary {
+  background: #6c5dd3;
+  border-color: #6c5dd3;
+  color: #ffffff;
+}
+
+.home-sync-banner .hsb-btn.primary:hover {
+  background: #5b4cc4;
+  border-color: #5b4cc4;
+}
+
 .home-quick-grid {
-  margin-top: 24px;
+  margin-top: 14px;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
   opacity: 0;
   animation: fadeInUp 0.5s ease-in-out forwards;
   animation-delay: 0.8s;
