@@ -22,6 +22,7 @@
                 <div class="score-actions">
                     <el-button size="small" type="primary" @click="$router.push('/newHome/favorites')">复习错题</el-button>
                     <el-button size="small" @click="$router.push('/newHome/stats')">学习统计</el-button>
+                    <el-button v-if="allowRedraw" size="small" type="primary" plain @click="$emit('redraw')">重新随机</el-button>
                 </div>
             </div>
             <div class="question-grid">
@@ -46,7 +47,7 @@ export default {
     setup() {
         return { store: useQuestionStore() }
     },
-    emits: ['examStatus', 'jump'],
+    emits: ['examStatus', 'jump', 'redraw'],
     props: {
         autoSave: {
             type: Boolean,
@@ -61,6 +62,11 @@ export default {
         activeIndex: {
             type: Number,
             default: -1
+        },
+        // 是否在成绩单区展示「重新随机」按钮
+        allowRedraw: {
+            type: Boolean,
+            default: false
         }
     },
     data() {

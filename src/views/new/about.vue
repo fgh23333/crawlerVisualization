@@ -24,8 +24,8 @@
                     <div class="text">涵盖马原、思政、毛概、习概等九个思政科目，并内置计算机三级与计算机组成原理题库；支持随机练习（自由选科）、顺序练习、错题复习与端侧 AI 辅助。</div>
                 </div>
 
-                <div class="info-item">
-                    <div class="label">数据同步（仅存本机）</div>
+                <div class="info-item" :class="{ 'sync-card': true, 'is-sync-highlight': isSyncHighlight }">
+                    <div class="label">多端数据同步（仅存本机）</div>
                     <div class="text">⚠️ 本站无云端账号，错题、收藏与记录仅保存在当前浏览器（当前域名）本地存储中。换设备/浏览器/域名、无痕模式或清缓存都会丢失数据，请定期备份或跨设备同步。</div>
                     <div class="sync-actions">
                         <el-button type="primary" size="small" @click="showExportDialog">生成同步码</el-button>
@@ -141,6 +141,7 @@ export default {
             importDialogVisible: false,
             importCode: '',
             importPreview: null,
+            isSyncHighlight: false,
             statsEnabled: isStatsEnabled(),
             // 端侧决策引擎状态（Chrome 157+ Decisions API，休眠预留通道）
             engineApi: false,
@@ -154,7 +155,13 @@ export default {
             webmcpResult: '',
         }
     },
+    watch: {
+        '$route.query.sync'(val) {
+            this.handleSyncQuery(val);
+        }
+    },
     mounted() {
+        this.handleSyncQuery(this.$route?.query?.sync);
         this.webmcp = getWebMcpStatus();
         // 轻量探测（不触发模型下载），中文绿了就是端侧通道可启用之日
         probeChromeDecisions({ languages: ['zh'] }).then(r => {
@@ -216,6 +223,19 @@ export default {
         onStatsToggle(value) {
             setStatsEnabled(value);
             ElMessage.success(value ? '已参与匿名错题统计共享' : '已关闭共享，未上送数据已丢弃');
+        },
+        handleSyncQuery(syncParam) {
+            if (!syncParam) {
+                this.isSyncHighlight = false;
+                return;
+            }
+            this.isSyncHighlight = true;
+            if (syncParam === 'export') {
+                this.showExportDialog();
+                this.generateExportCode();
+            } else if (syncParam === 'import') {
+                this.showImportDialog();
+            }
         },
         showExportDialog() {
             this.exportCode = '';
@@ -412,6 +432,20 @@ export default {
 
                 .tools-line {
                     word-break: break-word;
+                }
+
+                &.sync-card {
+                    padding: 12px 14px;
+                    margin: -12px -14px;
+                    border-radius: 12px;
+                    border: 1px solid #d8d0f6;
+                    background: #faf8ff;
+                    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+                }
+
+                &.is-sync-highlight {
+                    border-color: #6C5DD3;
+                    box-shadow: 0 0 0 2px rgba(108, 93, 211, 0.16);
                 }
             }
         }
