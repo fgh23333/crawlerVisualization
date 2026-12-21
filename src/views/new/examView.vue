@@ -165,19 +165,19 @@ export default {
                 },
                 'XiIntro': {
                     name: '习近平新时代中国特色社会主义思想概论',
-                    num: 8
+                    num: 14
                 },
                 'CMH': {
                     name: '中国近现代史纲要',
-                    num: 14
+                    num: 15
                 },
                 'Political': {
                     name: '思想道德与法治',
-                    num: 11
+                    num: 13
                 },
                 'MaoIntro': {
                     name: '毛泽东思想和中国特色社会主义理论体系概论',
-                    num: 11
+                    num: 17
                 },
                 'CCPH': {
                     name: '中国共产党历史',
