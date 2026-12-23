@@ -41,6 +41,13 @@
             placeholder="背题筛选" style="width: 118px" :teleported="false">
             <el-option v-for="opt in answerOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
           </el-select>
+          <!--          刷题进度筛选：全部 / 未刷 / 已刷 / 曾做错 -->
+          <el-select v-model="progressFilter" class="progress-filter" size="small" clearable
+            placeholder="刷题状态" style="width: 102px" :teleported="false">
+            <el-option label="未刷" value="unseen" />
+            <el-option label="已刷" value="done" />
+            <el-option label="曾做错" value="wrong" />
+          </el-select>
           <!--          一键显示/隐藏答案开关-->
           <el-switch v-model="showAllAnswers" active-text="全部答案" inactive-text="" active-color="#6C5DD3"
             title="一键展开/收起本页全部答案" class="practice-switch" v-if="!practiceMode">
@@ -72,13 +79,38 @@
                 <el-dropdown-item command="saveCsv">导出Excel（CSV）</el-dropdown-item>
                 <el-dropdown-item command="printPDF" divided>打印题库</el-dropdown-item>
                 <el-dropdown-item command="printPDFNoAnswer">打印题库（无答案）</el-dropdown-item>
+                <el-dropdown-item v-if="sessionAnsweredCount > 0" command="resetPractice" divided>重置本页作答</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
         </div>
       </div>
-      <div v-if="showList == '' && onSearch">
-        <el-empty description="搜索结果为空"></el-empty>
+      <!-- 断点续刷 / 进度定位提示条 -->
+      <div class="resume-bar" v-if="showResumeBar">
+        <span class="resume-text">
+          <template v-if="restoredAnchorSeq > 1">已定位到上次刷到的第 <strong>{{ restoredAnchorSeq }}</strong> 题</template>
+          <template v-else-if="sessionAnsweredCount > 0">本次已作答 <strong>{{ sessionAnsweredCount }}</strong> 题</template>
+          <template v-else>刷题进度定位</template>
+        </span>
+        <div class="resume-actions">
+          <button v-if="showJumpUnseen" type="button" class="resume-action-btn primary" @click="jumpToFirstUnanswered">
+            跳到首个未刷 (#{{ firstUnansweredIndex + 1 }})
+          </button>
+          <button v-if="restoredAnchorSeq > 1" type="button" class="resume-action-btn" @click="jumpToRestoredAnchor">
+            回到上次 (#{{ restoredAnchorSeq }})
+          </button>
+          <button v-if="!singleViewMode && (restoredAnchorSeq > 1 || anchorSeq > 1)" type="button" class="resume-action-btn" @click="scrollToListTop">
+            回到顶部
+          </button>
+          <button v-if="sessionAnsweredCount > 0" type="button" class="resume-action-btn danger" @click="resetPracticeAnswers">
+            重置作答
+          </button>
+        </div>
+      </div>
+      <div v-if="showList.length === 0 && list.length > 0" class="empty-filter-box">
+        <el-empty :description="onSearch ? '搜索结果为空' : '当前筛选条件下暂无题目'">
+          <el-button type="primary" size="small" @click="resetAllFilters">显示全部题目</el-button>
+        </el-empty>
       </div>
       <!-- 逐题模式：每次只渲染当前 1 题 + 进度条与上下题翻页栏 -->
       <template v-if="singleViewMode && showList.length > 0">
@@ -97,16 +129,21 @@
           </div>
         </div>
 
-        <div class="questionCover single-card-wrap" :id="'qcard-' + activeSingleIndex">
+        <div
+          class="questionCover single-card-wrap"
+          :id="'qcard-' + activeSingleIndex"
+          :class="{ 'is-resume-target': resumeHighlightId !== null && activeSingleQuestion && String(activeSingleQuestion.id) === String(resumeHighlightId) }">
           <QuestionItem
             :key="(activeSingleQuestion.id ?? '') + '-' + activeSingleIndex"
             :question="activeSingleQuestion" :seq="activeSingleIndex + 1" :knowledgeLabel="knowledgeLabelOf(activeSingleQuestion)"
             :practice-mode="practiceMode"
             :show-answer="showAnswers[activeSingleIndex]"
-            :practice-result="practiceResults[activeSingleIndex] || null"
-            :practice-answer="practiceAnswers[activeSingleIndex]"
+            :practice-result="practiceResults[String(activeSingleQuestion.id)] || null"
+            :practice-answer="practiceAnswers[String(activeSingleQuestion.id)] ?? null"
+            :record="store.userRecords[activeSingleQuestion.id] || null"
+            :is-resume-target="resumeHighlightId !== null && String(activeSingleQuestion.id) === String(resumeHighlightId)"
             :is-fav="isFav(activeSingleQuestion)" :is-marked="isMarked(activeSingleQuestion)"
-            :is-favorites-view="$route.path === '/newHome/favorites'"
+            :is-favorites-view="activePath === '/newHome/favorites'"
             :subject-label="abbreviationSubjectList[activeSingleQuestion.abbreviationSubject]"
             :ai-text="aiCollapsedMap[activeSingleIndex] ? '' : (aiAnalyses[activeSingleIndex] || '')"
             :ai-loading="!!aiLoadingMap[activeSingleIndex]"
@@ -115,7 +152,7 @@
             @toggle-answer="toggleAnswer(activeSingleIndex)"
             @toggle-fav="toggleFav(activeSingleQuestion, activeSingleIndex)"
             @toggle-mark="toggleMark(activeSingleQuestion)"
-          @find-similar="findSimilar(activeSingleQuestion)"
+            @find-similar="findSimilar(activeSingleQuestion)"
             @submit-practice="val => submitPractice(activeSingleIndex, val)"
             @ask-ai="askAI(activeSingleQuestion, activeSingleIndex)" />
         </div>
@@ -138,16 +175,24 @@
         </div>
       </template>
       <template v-else>
-        <div class="questionCover" v-for="(item, i) in showList" :key="i" :id="'qcard-' + i"
-          @mouseenter="hoveredIndex = i" @mouseleave="hoveredIndex = null">
+        <div
+          class="questionCover"
+          v-for="(item, i) in showList"
+          :key="item.id ?? i"
+          :id="'qcard-' + i"
+          :class="{ 'is-resume-target': resumeHighlightId !== null && String(item.id) === String(resumeHighlightId) }"
+          @mouseenter="hoveredIndex = i"
+          @mouseleave="hoveredIndex = null">
           <QuestionItem
             :question="item" :seq="i + 1" :knowledgeLabel="knowledgeLabelOf(item)"
             :practice-mode="practiceMode"
             :show-answer="showAnswers[i]"
-            :practice-result="practiceResults[i] || null"
-            :practice-answer="practiceAnswers[i]"
+            :practice-result="practiceResults[String(item.id)] || null"
+            :practice-answer="practiceAnswers[String(item.id)] ?? null"
+            :record="store.userRecords[item.id] || null"
+            :is-resume-target="resumeHighlightId !== null && String(item.id) === String(resumeHighlightId)"
             :is-fav="isFav(item)" :is-marked="isMarked(item)"
-            :is-favorites-view="$route.path === '/newHome/favorites'"
+            :is-favorites-view="activePath === '/newHome/favorites'"
             :subject-label="abbreviationSubjectList[item.abbreviationSubject]"
             :ai-text="aiCollapsedMap[i] ? '' : (aiAnalyses[i] || '')"
             :ai-loading="!!aiLoadingMap[i]"
@@ -156,7 +201,7 @@
             @toggle-answer="toggleAnswer(i)"
             @toggle-fav="toggleFav(item, i)"
             @toggle-mark="toggleMark(item)"
-          @find-similar="findSimilar(item)"
+            @find-similar="findSimilar(item)"
             @submit-practice="val => submitPractice(i, val)"
             @ask-ai="askAI(item, i)" />
         </div>
@@ -173,7 +218,7 @@ import { loadQuestionBank } from '@/utils/loadJson'
 import { searchQuestions, similarQuery } from '@/utils/searchQuestions';
 import { makePdf } from "@/utils/makePdf";
 import { downloadCsv, downloadWord } from "@/utils/exportQuestions";
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import QuestionItem from '@/components/QuestionItem.vue'
 import { Operation } from '@element-plus/icons-vue'
 import { getQuestionType, TYPE_LABEL } from '@/utils/questionType'
@@ -184,6 +229,25 @@ import { buildQuestionAnalysisPrompt } from '@/utils/builtinAI'
 import { sortWrongByDue, clampTimeMs, PRACTICE_TIME_MAX_MS } from '@/utils/mastery'
 import { isJevEnabled, askDecisions, buildWrongAnswerAnalysis, ERROR_CAUSE_LABELS } from '@/utils/jev'
 import { getDefaultShowAnswer, clampQuestionIndex } from '@/utils/uiPrefs'
+import {
+  SESSION_SCHEMA_VERSION,
+  SUBJECT_NAMES,
+  TYPE_NAMES,
+  readStorageJson,
+  writeStorageJson,
+  getSizhengSessionKey,
+  normalizePracticeState,
+  filterByProgress,
+  findFirstUnansweredIndex,
+  countDoneInList,
+  resolveAnchorIndex,
+  recordStudyFootprint,
+  findScrollContainer,
+  getContainerScrollTop,
+  setContainerScrollTop,
+  attachScrollListener,
+  getTopVisibleIndex,
+} from '@/utils/studyProgress'
 
 export default {
   components: { QuestionItem, Operation },
@@ -207,11 +271,20 @@ export default {
       singleViewMode: false,
       currentCardIdx: 0,
       jumpPageInput: '',
-      practiceAnswers: {},  // { index: answer }
-      practiceResults: {},  // { index: { isCorrect, userAnswer } }
+      practiceAnswers: {},  // { [String(question.id)]: answer }
+      practiceResults: {},  // { [String(question.id)]: { isCorrect, userAnswer } }
       answerFilter: '',  // 背题模式：按标准答案筛选（'正确'/'错误'/选项字母），空为不过滤
+      progressFilter: '', // 刷题状态筛选：'' | 'unseen' | 'done' | 'wrong'
       knowledge: null,   // 知识点标签数据（public/knowledge/<科目>.json），加载失败为 null 并隐藏筛选
       knowledgeFilter: [], // 所选知识点 key（多选、命中任一即保留），空为不过滤
+      // 断点续刷状态
+      activePath: '',
+      anchorId: null,
+      anchorSeq: 1,
+      lastAnsweredId: null,
+      restoredAnchorSeq: 0,
+      resumeHighlightId: null,
+      hasInteracted: false,
       // 端侧 AI 剖析：按下标与会话对齐（刷新即失，历史结果走 store 的 LRU 缓存）
       aiAnalyses: {},       // { index: 剖析文本（流式回填） }
       aiLoadingMap: {},     // { index: 生成中 }
@@ -220,6 +293,13 @@ export default {
       jevInsights: {},      // { index: '错因：概念混淆 · 建议看讲解' }
       _saveTimer: null,
       _suppressTimer: null,
+      _scrollThrottleTimer: null,
+      _suppressScrollSaveTimer: null,
+      _highlightTimer: null,
+      _restoringSession: false,
+      _suppressScrollSave: false,
+      _detachScroll: null,
+      _loadSeq: 0,
       subjectOpts: [
         {
           value: 'Marx',
@@ -313,17 +393,32 @@ export default {
   computed: {
     // 背题筛选选项：仅单一题型页展示（判断/单选/多选）；总题库、收藏夹隐藏
     knowledgeOpts() {
-      if (this.$route.path === '/newHome/favorites') return []
+      if (this.activePath === '/newHome/favorites') return []
       return knowledgeOptions(this.knowledge, this.list)
     },
     answerOptions() {
-      if (this.$route.path === '/newHome/favorites') return []
+      if (this.activePath === '/newHome/favorites') return []
       return answerOptionsFor(this.type, this.list)
     },
     // 当前题库的刷题进度（搜索态不显示，进度口径应按整库算）
     progressInfo() {
       if (!this.subjectShow.includes(this.lesson) || this.onSearch || !this.list.length) return null
       return listProgress(this.list, this.store.userRecords)
+    },
+    sessionAnsweredCount() {
+      return Object.keys(this.practiceResults || {}).length
+    },
+    firstUnansweredIndex() {
+      return findFirstUnansweredIndex(this.showList, this.store.userRecords, this.practiceResults)
+    },
+    doneCountInShowList() {
+      return countDoneInList(this.showList, this.store.userRecords, this.practiceResults).done
+    },
+    showJumpUnseen() {
+      return this.firstUnansweredIndex >= 0 && (this.doneCountInShowList > 0 || this.firstUnansweredIndex > 0)
+    },
+    showResumeBar() {
+      return this.restoredAnchorSeq > 1 || this.showJumpUnseen || this.sessionAnsweredCount > 0
     },
     // 逐题模式当前题号（安全夹紧到有效范围）
     activeSingleIndex() {
@@ -362,106 +457,88 @@ export default {
     // 快捷键：q 切换鼠标悬浮题目答案；- 上一题 / = 下一题 / 0 切换当前题答案（右手单手操作）
     window.addEventListener('keydown', this.handleHotkey);
     window.addEventListener('qb:default-show-answer-change', this.onDefaultShowAnswerChange);
+    // 监听真正滚动容器（.el-main），并在关页/后台切走前立刻落盘
+    const container = findScrollContainer(this.$el);
+    this._detachScroll = attachScrollListener(container, this.onContainerScroll);
+    window.addEventListener('pagehide', this.handlePageLeave);
+    window.addEventListener('beforeunload', this.handlePageLeave);
   },
   beforeUnmount() {
     window.removeEventListener('keydown', this.handleHotkey);
     window.removeEventListener('qb:default-show-answer-change', this.onDefaultShowAnswerChange);
+    window.removeEventListener('pagehide', this.handlePageLeave);
+    window.removeEventListener('beforeunload', this.handlePageLeave);
+    if (this._detachScroll) {
+      this._detachScroll();
+      this._detachScroll = null;
+    }
     if (this._suppressTimer) clearTimeout(this._suppressTimer);
     if (this._saveTimer) clearTimeout(this._saveTimer);
+    if (this._scrollThrottleTimer) clearTimeout(this._scrollThrottleTimer);
+    if (this._suppressScrollSaveTimer) clearTimeout(this._suppressScrollSaveTimer);
+    if (this._highlightTimer) clearTimeout(this._highlightTimer);
     this.aiStore.abortTask();  // 离开页面前中断进行中的剖析任务
     this.saveSession();
   },
   async created() {
-    this.lesson = this.$route.params.lesson;
-    this.type = this.$route.params.type;
-    if (this.$route.path == "/newHome/favorites") {
-      this.list = this.favList
-    } else {
-      this.loading = true;
-      try {
-        this.list = await loadQuestionBank(this.lesson, this.type);
-      } catch (e) {
-        this.list = [];
-      }
-      this.loading = false;
-    }
-    this.showList = [...this.list]
-    this.searchWord = ""
-    this.onSearch = false
-    this.initShowAnswers();
-    this.resetPracticeClock();
-    this.restoreSession();
+    await this.loadCurrentRoute(this.$route);
   },
   watch: {
     subjectOptions: {
-      handler(newValue, oldValue) {
-        if (this.$route.path == '/newHome/favorites') {
+      handler(newValue) {
+        if (this.activePath === '/newHome/favorites') {
           switch (newValue) {
             case 'all':
               this.list = this.getMergedFavoriteList()
-              this.showList = [...this.list]
               break
             case 'favorites':
               this.list = this.store.likeList
-              this.showList = [...this.list]
               break
             case 'wrong':
-              // 到期错题置顶（切入时排序一次；实时重排会打乱按下标键控的练习会话）
+              // 到期错题置顶（切入时排序一次；实时重排会打乱练习状态）
               this.list = sortWrongByDue(this.store.wrongQuestions, this.store.userRecords)
-              this.showList = [...this.list]
               break
             default:
               return
           }
           this.currentCardIdx = 0;
-          this.initShowAnswers();
+          if (this.onSearch) {
+            this.search();
+          } else {
+            this.updateShowList();
+          }
         }
       }
     },
     favList: {
       handler(newValue) {
-        if (this.$route.path == "/newHome/favorites") {
-          this.showList = newValue
-          this.initShowAnswers();
+        if (this.activePath === '/newHome/favorites' && !this._restoringSession) {
+          this.list = Array.isArray(newValue) ? newValue : [];
+          if (this.onSearch) {
+            this.search();
+          } else {
+            this.updateShowList();
+          }
         }
       }
     },
-    '$route': async function (to, from) {
-      this.lesson = to.params.lesson;
-      this.type = to.params.type;
-      if (this.$route.path == "/newHome/favorites") {
-        return
-      } else {
-        this.loading = true;
-        try {
-            this.list = await loadQuestionBank(this.lesson, this.type);
-        } catch (e) {
-            this.list = [];
+    '$route': async function (to) {
+      // 离开上一题库前先同步落盘（复用组件不会触发 beforeUnmount）
+      if (!this.loading && this.list.length > 0 && this.activePath) {
+        if (this._saveTimer) {
+          clearTimeout(this._saveTimer);
+          this._saveTimer = null;
         }
-        this.loading = false;
+        this.saveSession();
       }
-      this.showList = [...this.list]
-      this.searchWord = ""
-      this.onSearch = false
-      this.answerFilter = ""
-      this.knowledgeFilter = []
-      this.currentCardIdx = 0
-      this.practiceAnswers = {}
-      this.practiceResults = {}
-      // 切换题库时中止旧任务并清空剖析状态（下标与旧列表的对应关系已失效）
-      this.aiStore.abortTask();
-      this.aiAnalyses = {}
-      this.aiLoadingMap = {}
-      this.aiCollapsedMap = {}
-      this.jevInsights = {}
-      this.initShowAnswers();
-      this.restoreSession();
+      await this.loadCurrentRoute(to);
     },
     // 监听题型筛选
     selectedTypes: {
       handler(newValue) {
+        if (this._restoringSession) return;
         if (Array.isArray(newValue)) {
-          if (!this._restoringSession) this.currentCardIdx = 0;
+          this.currentCardIdx = 0;
           this.updateShowList();
           this.debouncedSaveSession();
         }
@@ -471,8 +548,9 @@ export default {
     // 监听科目筛选
     subjectFocus: {
       handler(newValue) {
+        if (this._restoringSession) return;
         if (Array.isArray(newValue)) {
-          if (!this._restoringSession) this.currentCardIdx = 0;
+          this.currentCardIdx = 0;
           this.updateShowList();
           this.debouncedSaveSession();
         }
@@ -482,7 +560,8 @@ export default {
     // 监听知识点筛选：与答案筛选、搜索共用重建路径
     knowledgeFilter: {
       handler() {
-        if (!this._restoringSession) this.currentCardIdx = 0;
+        if (this._restoringSession) return;
+        this.currentCardIdx = 0;
         if (this.onSearch) {
           this.search();
         } else {
@@ -499,7 +578,8 @@ export default {
     },
     // 监听背题答案筛选：与搜索/筛选共用重建路径
     answerFilter() {
-      if (!this._restoringSession) this.currentCardIdx = 0;
+      if (this._restoringSession) return;
+      this.currentCardIdx = 0;
       if (this.onSearch) {
         this.search();
       } else {
@@ -507,14 +587,25 @@ export default {
       }
       this.debouncedSaveSession();
     },
-    // 监听练习模式切换
-    practiceMode(val) {
-      this.practiceAnswers = {};
-      this.practiceResults = {};
+    // 监听刷题状态筛选
+    progressFilter() {
+      if (this._restoringSession) return;
+      this.currentCardIdx = 0;
+      if (this.onSearch) {
+        this.search();
+      } else {
+        this.updateShowList();
+      }
+      this.debouncedSaveSession();
+    },
+    // 监听练习模式切换：保留已有作答记录，仅清理瞬态 AI/错因展示
+    practiceMode() {
+      if (this._restoringSession) return;
       this.aiAnalyses = {};
       this.aiLoadingMap = {};
       this.aiCollapsedMap = {};
       this.jevInsights = {};
+      this.hasInteracted = true;
       this.resetPracticeClock();
       this.debouncedSaveSession();
     },
@@ -526,11 +617,17 @@ export default {
       deep: true
     },
     practiceAnswers: {
-      handler() { this.debouncedSaveSession(); },
+      handler() {
+        if (this._restoringSession) return;
+        this.debouncedSaveSession();
+      },
       deep: true
     },
     practiceResults: {
-      handler() { this.debouncedSaveSession(); },
+      handler() {
+        if (this._restoringSession) return;
+        this.debouncedSaveSession();
+      },
       deep: true
     },
   },
@@ -538,6 +635,94 @@ export default {
     // 练习计时近似：相邻两次提交的间隔（非响应式实例属性，不进 data）
     resetPracticeClock() {
       this._practiceStartTs = Date.now();
+    },
+    async loadCurrentRoute(route) {
+      const seq = ++this._loadSeq;
+      const targetPath = route.path;
+      const targetLesson = route.params.lesson || '';
+      const targetType = route.params.type || '';
+
+      this.activePath = targetPath;
+      this.lesson = targetLesson;
+      this.type = targetType;
+      this.restoredAnchorSeq = 0;
+      this.resumeHighlightId = null;
+      this.anchorId = null;
+      this.anchorSeq = 1;
+      this.lastAnsweredId = null;
+      this.hasInteracted = false;
+
+      if (targetPath === '/newHome/favorites') {
+        this.list = Array.isArray(this.favList) ? [...this.favList] : [];
+        this.loading = false;
+      } else {
+        this.loading = true;
+        let loaded = [];
+        try {
+          loaded = await loadQuestionBank(targetLesson, targetType);
+        } catch (e) {
+          loaded = [];
+        }
+        if (seq !== this._loadSeq) return;
+        this.list = Array.isArray(loaded) ? loaded : [];
+        this.loading = false;
+      }
+
+      this._restoringSession = true;
+      this.searchWord = '';
+      this.onSearch = false;
+      this.answerFilter = '';
+      this.progressFilter = '';
+      this.knowledgeFilter = [];
+      this.subjectFocus = [];
+      this.practiceMode = false;
+      this.singleViewMode = false;
+      this.currentCardIdx = 0;
+      this.practiceAnswers = {};
+      this.practiceResults = {};
+      this.showList = [...this.list];
+      // 切换题库时中止旧任务并清空剖析状态
+      this.aiStore.abortTask();
+      this.aiAnalyses = {};
+      this.aiLoadingMap = {};
+      this.aiCollapsedMap = {};
+      this.jevInsights = {};
+      this.initShowAnswers();
+      this.resetPracticeClock();
+
+      const hasSession = this.restoreSession();
+      if (!hasSession) {
+        this.$nextTick(() => {
+          this._restoringSession = false;
+        });
+      }
+    },
+    handlePageLeave() {
+      if (this._saveTimer) {
+        clearTimeout(this._saveTimer);
+        this._saveTimer = null;
+      }
+      this.saveSession();
+    },
+    onContainerScroll() {
+      if (this.singleViewMode || this._restoringSession || this._suppressScrollSave || this.loading || !this.showList.length) return;
+      if (this._scrollThrottleTimer) return;
+      this._scrollThrottleTimer = setTimeout(() => {
+        this._scrollThrottleTimer = null;
+        if (this.singleViewMode || this._restoringSession || this._suppressScrollSave || this.loading || !this.showList.length) return;
+        const container = findScrollContainer(this.$el);
+        const scrollTop = getContainerScrollTop(container);
+        const topIdx = getTopVisibleIndex(this.showList.length, 'qcard-', container);
+        if (topIdx >= 0 && this.showList[topIdx]) {
+          this.anchorId = String(this.showList[topIdx].id);
+          this.anchorSeq = topIdx + 1;
+          this.currentIndex = topIdx;
+        }
+        if (topIdx > 0 || scrollTop > 80) {
+          this.hasInteracted = true;
+        }
+        this.debouncedSaveSession();
+      }, 250);
     },
     initShowAnswers() {
       // 列表重建时，键盘导航定位回到未定位状态
@@ -579,7 +764,7 @@ export default {
       // 防御兜底：按钮仅在支持环境下渲染，正常到不了这里
       if (!this.aiStore.isSupported) return;
       // 练习模式下剖析内容含用户作答点评 → 缓存键带作答后缀，不同作答各自缓存
-      const userAnswer = this.practiceMode ? this.practiceAnswers[i] : null;
+      const userAnswer = this.practiceMode ? this.practiceAnswers[String(item.id)] : null;
       const cacheKey = userAnswer ? `${item.id}@${userAnswer}` : item.id;
       // 历史剖析缓存命中：直接展示（越用越快，免重复推理）
       const cached = this.aiStore.getCachedAnalysis(cacheKey);
@@ -616,83 +801,281 @@ export default {
       }
     },
 
-    getAnswerStorageKey() {
-      if (this.$route.path === '/newHome/favorites') return 'viewed_favorites';
-      const lesson = this.$route.params.lesson;
-      const type = this.$route.params.type;
+    getAnswerStorageKey(path = this.activePath, lesson = this.lesson, type = this.type) {
+      if (path === '/newHome/favorites') return 'viewed_favorites';
       if (lesson && type) return `viewed_${lesson}_${type}`;
       return null;
     },
-    getSessionKey() {
-      if (this.$route.path === '/newHome/favorites') return 'session_favorites';
-      const lesson = this.$route.params.lesson;
-      const type = this.$route.params.type;
-      if (lesson && type) return `session_${lesson}_${type}`;
-      return null;
+    getSessionKey(path = this.activePath, lesson = this.lesson, type = this.type) {
+      return getSizhengSessionKey(path, lesson, type);
     },
     saveSession() {
       const key = this.getSessionKey();
-      if (!key) return;
+      if (!key || !this.list.length) return;
+      const container = findScrollContainer(this.$el);
+      const scrollTop = this.singleViewMode ? 0 : Math.round(getContainerScrollTop(container));
+      if (!this._restoringSession && !this._suppressScrollSave) {
+        if (this.singleViewMode) {
+          const idx = this.activeSingleIndex;
+          const active = this.showList[idx];
+          if (active) {
+            this.anchorId = String(active.id);
+            this.anchorSeq = idx + 1;
+          }
+        } else {
+          const topIdx = getTopVisibleIndex(this.showList.length, 'qcard-', container);
+          if (topIdx >= 0 && this.showList[topIdx]) {
+            this.anchorId = String(this.showList[topIdx].id);
+            this.anchorSeq = topIdx + 1;
+          }
+        }
+      }
       const payload = {
+        schemaVersion: SESSION_SCHEMA_VERSION,
         subjectFocus: this.subjectFocus,
         searchWord: this.searchWord,
         onSearch: this.onSearch,
         answerFilter: this.answerFilter,
         knowledgeFilter: this.knowledgeFilter,
+        progressFilter: this.progressFilter,
         practiceMode: this.practiceMode,
         singleViewMode: this.singleViewMode,
         currentCardIdx: this.activeSingleIndex,
         practiceAnswers: this.practiceAnswers,
         practiceResults: this.practiceResults,
         showAllAnswers: this.showAllAnswers,
-        scrollY: window.scrollY,
+        anchorId: this.anchorId,
+        anchorSeq: this.anchorSeq,
+        lastAnsweredId: this.lastAnsweredId,
+        scrollTop,
         ts: Date.now()
       };
-      localStorage.setItem(key, JSON.stringify(payload));
+      writeStorageJson(key, payload);
+
+      // 只在用户有实际交互/滚动/作答时写入「最近做题记录」
+      const answeredCount = Object.keys(this.practiceResults || {}).length;
+      if (this.hasInteracted || this.anchorSeq > 1 || scrollTop > 80 || answeredCount > 0) {
+        const storageKey = this.getAnswerStorageKey();
+        let viewed = 0;
+        if (storageKey) {
+          if (this.showAllAnswers) {
+            viewed = this.list.length;
+          } else {
+            const viewedMap = readStorageJson(storageKey, {});
+            if (viewedMap && typeof viewedMap === 'object') {
+              viewed = Object.values(viewedMap).filter(Boolean).length;
+            }
+          }
+        }
+        const isFav = this.activePath === '/newHome/favorites';
+        const done = countDoneInList(this.list, this.store.userRecords, this.practiceResults).done;
+        recordStudyFootprint({
+          route: this.activePath,
+          kind: 'sizheng',
+          title: isFav
+            ? '收藏夹 / 错题本'
+            : `${SUBJECT_NAMES[this.lesson] || this.lesson} · ${TYPE_NAMES[this.type] || this.type}`,
+          lesson: this.lesson,
+          type: this.type,
+          anchorId: this.anchorId || this.lastAnsweredId,
+          anchorSeq: this.anchorSeq || 1,
+          done,
+          viewed,
+          total: this.list.length,
+          practiceMode: this.practiceMode,
+          updatedAt: Date.now()
+        });
+      }
     },
     debouncedSaveSession() {
+      if (this._restoringSession) return;
       if (this._saveTimer) clearTimeout(this._saveTimer);
-      this._saveTimer = setTimeout(() => this.saveSession(), 300);
+      this._saveTimer = setTimeout(() => {
+        this._saveTimer = null;
+        this.saveSession();
+      }, 300);
+    },
+    buildFilteredList() {
+      if (this.onSearch && this.searchWord) {
+        let found = searchQuestions(this.list, this.searchWord);
+        found = this.answerFilter ? filterByAnswer(found, this.answerFilter, this.type) : found;
+        found = filterByKnowledge(found, this.knowledge, this.knowledgeFilter);
+        found = filterByProgress(found, this.progressFilter, this.store.userRecords, this.practiceResults);
+        return found;
+      }
+      const validSelectedTypes = Array.isArray(this.selectedTypes) ? this.selectedTypes : [];
+      const validSelectedSubjects = Array.isArray(this.subjectFocus) ? this.subjectFocus : [];
+      const filteredByType = validSelectedTypes.length
+        ? this.list.filter((question) => validSelectedTypes.includes(getQuestionType(question)))
+        : this.list;
+      const filteredBySubject = validSelectedSubjects.length
+        ? filteredByType.filter((question) => validSelectedSubjects.includes(question.abbreviationSubject))
+        : filteredByType;
+      const filteredByAnswer = this.answerFilter
+        ? filterByAnswer(filteredBySubject, this.answerFilter, this.type)
+        : filteredBySubject;
+      const filteredByKnowledge = filterByKnowledge(filteredByAnswer, this.knowledge, this.knowledgeFilter);
+      return filterByProgress(filteredByKnowledge, this.progressFilter, this.store.userRecords, this.practiceResults);
     },
     restoreSession() {
       const key = this.getSessionKey();
-      if (!key) return;
-      const raw = localStorage.getItem(key);
-      if (!raw) return;
-      try {
-        this._restoringSession = true;
-        const s = JSON.parse(raw);
-        if (s.subjectFocus) this.subjectFocus = s.subjectFocus;
-        if (s.answerFilter) this.answerFilter = s.answerFilter;
-        if (Array.isArray(s.knowledgeFilter)) this.knowledgeFilter = s.knowledgeFilter;
-        if (s.searchWord) {
-          this.searchWord = s.searchWord;
-          this.onSearch = s.onSearch || false;
-          if (this.searchWord) {
-            let found = searchQuestions(this.list, this.searchWord);
-            // 恢复时同样叠加背题筛选，保证与离开前的列表一致
-            found = this.answerFilter ? filterByAnswer(found, this.answerFilter, this.type) : found;
-            found = filterByKnowledge(found, this.knowledge, this.knowledgeFilter);
-            this.showList = found;
-          }
-        }
-        if (typeof s.practiceMode === 'boolean') this.practiceMode = s.practiceMode;
-        if (typeof s.singleViewMode === 'boolean') this.singleViewMode = s.singleViewMode;
-        if (Number.isFinite(s.currentCardIdx)) this.currentCardIdx = Math.max(0, Math.trunc(s.currentCardIdx));
-        if (s.practiceAnswers) this.practiceAnswers = s.practiceAnswers;
-        if (s.practiceResults) this.practiceResults = s.practiceResults;
-        if (typeof s.showAllAnswers === 'boolean') {
-          this.showAnswers = this.showList.map(() => s.showAllAnswers);
-          this.saveViewedState();
-        }
-        this.$nextTick(() => {
-          this._restoringSession = false;
-          if (!this.singleViewMode && s.scrollY) window.scrollTo({ top: s.scrollY, behavior: 'instant' });
-        });
-      } catch (e) {
-        this._restoringSession = false;
-        // ignore corrupt session
+      if (!key) return false;
+      const s = readStorageJson(key, null);
+      if (!s || typeof s !== 'object') return false;
+
+      this._restoringSession = true;
+      if (Array.isArray(s.subjectFocus)) this.subjectFocus = [...s.subjectFocus];
+      if (typeof s.answerFilter === 'string') this.answerFilter = s.answerFilter;
+      if (Array.isArray(s.knowledgeFilter)) this.knowledgeFilter = [...s.knowledgeFilter];
+      if (typeof s.progressFilter === 'string') this.progressFilter = s.progressFilter;
+      if (typeof s.searchWord === 'string' && s.searchWord) {
+        this.searchWord = s.searchWord;
+        this.onSearch = Boolean(s.onSearch);
+      } else {
+        this.searchWord = '';
+        this.onSearch = false;
       }
+      if (typeof s.practiceMode === 'boolean') this.practiceMode = s.practiceMode;
+      if (typeof s.singleViewMode === 'boolean') this.singleViewMode = s.singleViewMode;
+      if (Number.isFinite(s.currentCardIdx)) this.currentCardIdx = Math.max(0, Math.trunc(s.currentCardIdx));
+      const normalized = normalizePracticeState(s, this.list);
+      this.practiceAnswers = normalized.practiceAnswers;
+      this.practiceResults = normalized.practiceResults;
+      this.lastAnsweredId = s.lastAnsweredId ? String(s.lastAnsweredId) : null;
+      this.anchorId = s.anchorId ? String(s.anchorId) : null;
+      this.anchorSeq = Number.isInteger(s.anchorSeq) && s.anchorSeq >= 1 ? s.anchorSeq : 1;
+
+      // 一次性重建列表并恢复已看答案标记（仅 showAllAnswers === true 时强制全显，避免 false 抹掉单题已看）
+      this.showList = this.buildFilteredList();
+      this.initShowAnswers();
+      if (s.showAllAnswers === true) {
+        this.showAnswers = this.showList.map(() => true);
+      }
+
+      this.$nextTick(() => {
+        this._restoringSession = false;
+        this.restoreScrollPosition(s);
+      });
+      return true;
+    },
+    restoreScrollPosition(s) {
+      if (!this.showList.length) return;
+      const resolved = resolveAnchorIndex(this.showList, s.anchorId || s.lastAnsweredId, s.anchorSeq);
+      if (this.singleViewMode) {
+        const targetIdx = resolved >= 0
+          ? resolved
+          : clampQuestionIndex(s.currentCardIdx, this.showList.length);
+        const targetItem = this.showList[targetIdx];
+        this.currentCardIdx = targetIdx;
+        this.anchorId = targetItem ? String(targetItem.id) : this.anchorId;
+        this.anchorSeq = targetIdx + 1;
+        if (targetIdx > 0) {
+          this.restoredAnchorSeq = targetIdx + 1;
+          this.hasInteracted = true;
+        }
+        return;
+      }
+
+      const container = findScrollContainer(this.$el);
+      const targetIdx = resolved;
+      this._suppressScrollSave = true;
+      if (this._suppressScrollSaveTimer) clearTimeout(this._suppressScrollSaveTimer);
+      this._suppressScrollSaveTimer = setTimeout(() => {
+        this._suppressScrollSave = false;
+      }, 450);
+
+      if (targetIdx > 0) {
+        const el = document.getElementById('qcard-' + targetIdx);
+        if (el && typeof el.scrollIntoView === 'function') {
+          el.scrollIntoView({ behavior: 'auto', block: 'start' });
+        }
+        const targetItem = this.showList[targetIdx];
+        this.currentIndex = targetIdx;
+        this.restoredAnchorSeq = targetIdx + 1;
+        this.anchorId = targetItem ? String(targetItem.id) : this.anchorId;
+        this.anchorSeq = targetIdx + 1;
+        this.hasInteracted = true;
+        if (targetItem) this.highlightResumeCard(targetItem.id);
+      } else if (Number(s.scrollTop) > 40) {
+        setContainerScrollTop(container, Number(s.scrollTop));
+      } else {
+        setContainerScrollTop(container, 0);
+      }
+    },
+    highlightResumeCard(id) {
+      if (id === undefined || id === null) return;
+      this.resumeHighlightId = String(id);
+      if (this._highlightTimer) clearTimeout(this._highlightTimer);
+      this._highlightTimer = setTimeout(() => {
+        this.resumeHighlightId = null;
+      }, 2600);
+    },
+    jumpToFirstUnanswered() {
+      const idx = this.firstUnansweredIndex;
+      if (idx < 0 || !this.showList[idx]) return;
+      if (this.singleViewMode) {
+        this.currentCardIdx = idx;
+        this.anchorId = String(this.showList[idx].id);
+        this.anchorSeq = idx + 1;
+        this.hasInteracted = true;
+        this.debouncedSaveSession();
+      } else {
+        this.goToQuestion(idx);
+      }
+      this.highlightResumeCard(this.showList[idx].id);
+    },
+    jumpToRestoredAnchor() {
+      if (this.restoredAnchorSeq <= 0) return;
+      const idx = Math.min(this.showList.length - 1, Math.max(0, this.restoredAnchorSeq - 1));
+      if (!this.showList[idx]) return;
+      if (this.singleViewMode) {
+        this.currentCardIdx = idx;
+        this.anchorId = String(this.showList[idx].id);
+        this.anchorSeq = idx + 1;
+        this.hasInteracted = true;
+        this.debouncedSaveSession();
+      } else {
+        this.goToQuestion(idx);
+      }
+      this.highlightResumeCard(this.showList[idx].id);
+    },
+    scrollToListTop() {
+      const container = findScrollContainer(this.$el);
+      setContainerScrollTop(container, 0, 'smooth');
+      this.currentIndex = 0;
+      if (this.showList[0]) {
+        this.anchorId = String(this.showList[0].id);
+        this.anchorSeq = 1;
+      }
+      this.debouncedSaveSession();
+    },
+    resetAllFilters() {
+      this.searchWord = '';
+      this.onSearch = false;
+      this.answerFilter = '';
+      this.knowledgeFilter = [];
+      this.progressFilter = '';
+      this.subjectFocus = [];
+      this.currentCardIdx = 0;
+      this.updateShowList();
+      this.debouncedSaveSession();
+    },
+    async resetPracticeAnswers() {
+      try {
+        await ElMessageBox.confirm(
+          '确定清空本页的练习作答状态吗？（历史刷题统计与错题本会保留）',
+          '重置本页作答',
+          { confirmButtonText: '重置', cancelButtonText: '取消', type: 'warning' }
+        );
+      } catch {
+        return;
+      }
+      this.practiceAnswers = {};
+      this.practiceResults = {};
+      this.jevInsights = {};
+      this.lastAnsweredId = null;
+      this.saveSession();
+      ElMessage.success('已重置本页作答状态');
     },
     saveViewedState() {
       const storageKey = this.getAnswerStorageKey();
@@ -720,18 +1103,31 @@ export default {
     onSingleViewToggle(val) {
       if (val) {
         const top = this.getTopIndex();
-        if (top >= 0) this.currentCardIdx = top;
+        if (top >= 0) {
+          this.currentCardIdx = top;
+          if (this.showList[top]) {
+            this.anchorId = String(this.showList[top].id);
+            this.anchorSeq = top + 1;
+          }
+        }
       } else {
         this.$nextTick(() => {
           if (this.showList.length) this.goToQuestion(this.activeSingleIndex);
         });
       }
+      this.hasInteracted = true;
       this.resetPracticeClock();
       this.debouncedSaveSession();
     },
     stepSingle(delta) {
       if (!this.showList.length) return;
-      this.currentCardIdx = clampQuestionIndex(this.activeSingleIndex + delta, this.showList.length);
+      const next = clampQuestionIndex(this.activeSingleIndex + delta, this.showList.length);
+      this.currentCardIdx = next;
+      if (this.showList[next]) {
+        this.anchorId = String(this.showList[next].id);
+        this.anchorSeq = next + 1;
+      }
+      this.hasInteracted = true;
       this.resetPracticeClock();
       this.debouncedSaveSession();
     },
@@ -742,7 +1138,13 @@ export default {
         ElMessage.warning(`请输入 1 ~ ${this.showList.length} 之间的题号`);
         return;
       }
-      this.currentCardIdx = num - 1;
+      const next = num - 1;
+      this.currentCardIdx = next;
+      if (this.showList[next]) {
+        this.anchorId = String(this.showList[next].id);
+        this.anchorSeq = next + 1;
+      }
+      this.hasInteracted = true;
       this.jumpPageInput = '';
       this.resetPracticeClock();
       this.debouncedSaveSession();
@@ -801,19 +1203,16 @@ export default {
     },
     // 因为题卡有scroll-margin-top，滚动定位后当前题 top 会停在 ~16px，用 top 判断会偏到上一题。
     getTopIndex() {
-      const n = this.showList.length;
-      if (!n) return -1;
-      const offset = 2;
-      for (let i = 0; i < n; i++) {
-        const el = document.getElementById('qcard-' + i);
-        if (!el) continue;
-        if (el.getBoundingClientRect().bottom > offset) return i;
-      }
-      return n - 1;
+      return getTopVisibleIndex(this.showList.length, 'qcard-', findScrollContainer(this.$el));
     },
     goToQuestion(index) {
       const clamped = Math.max(0, Math.min(index, this.showList.length - 1));
       this.currentIndex = clamped;
+      if (this.showList[clamped]) {
+        this.anchorId = String(this.showList[clamped].id);
+        this.anchorSeq = clamped + 1;
+        this.hasInteracted = true;
+      }
       this._suppressScrollSync = true;
       if (this._suppressTimer) clearTimeout(this._suppressTimer);
       this._suppressTimer = setTimeout(() => {
@@ -823,26 +1222,10 @@ export default {
         const el = document.getElementById('qcard-' + clamped);
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
+      this.debouncedSaveSession();
     },
-    updateShowList(type, checked) {
-      const validSelectedTypes = Array.isArray(this.selectedTypes) ? this.selectedTypes : [];
-      const validSelectedSubjects = Array.isArray(this.subjectFocus) ? this.subjectFocus : [];
-
-      // 筛选题目：题型和科目取交集
-      const filteredByType = validSelectedTypes.length
-        ? this.list.filter((question) => validSelectedTypes.includes(getQuestionType(question)))
-        : this.list; // 若未选择题型，保留所有题型
-
-      const filteredBySubject = validSelectedSubjects.length
-        ? filteredByType.filter((question) => validSelectedSubjects.includes(question.abbreviationSubject))
-        : filteredByType; // 若未选择科目，保留所有科目
-
-      // 背题模式：按标准答案过滤（题型/科目/答案三者取交集）
-      const filteredByAnswer = this.answerFilter
-        ? filterByAnswer(filteredBySubject, this.answerFilter, this.type)
-        : filteredBySubject;
-
-      this.showList = [...filterByKnowledge(filteredByAnswer, this.knowledge, this.knowledgeFilter)];
+    updateShowList() {
+      this.showList = this.buildFilteredList();
       this.initShowAnswers();
     },
     // 加载知识点标签：仅思政九科列表页
@@ -867,7 +1250,7 @@ export default {
       if (!q) return;
       this.searchWord = q;
       this.search();
-      if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+      setContainerScrollTop(findScrollContainer(this.$el), 0, 'smooth');
     },
     handleCommand(e) {
       let title = "题库";
@@ -906,9 +1289,14 @@ export default {
       if (e === "printPDFNoAnswer") {
         makePdf("print", this.showList, title, null, ElMessage, true);
       }
+      if (e === "resetPractice") {
+        this.resetPracticeAnswers();
+      }
     },
     submitPractice(index, userAnswer) {
       const question = this.showList[index];
+      if (!question) return;
+      const qid = String(question.id);
       const qType = getQuestionType(question);
       let isCorrect = false;
 
@@ -923,11 +1311,16 @@ export default {
         isCorrect = userAnswer && userAnswer.trim() === question.answer;
       }
 
-      // 保存结果
-      this.practiceResults[index] = {
+      // 同时持久化作答选项与判分结果（按题目 ID 键控，刷新/筛选不串题）
+      this.practiceAnswers[qid] = Array.isArray(userAnswer) ? [...userAnswer] : userAnswer;
+      this.practiceResults[qid] = {
         isCorrect,
         userAnswer: Array.isArray(userAnswer) ? userAnswer.join('') : (userAnswer || '')
       };
+      this.lastAnsweredId = qid;
+      this.anchorId = qid;
+      this.anchorSeq = index + 1;
+      this.hasInteracted = true;
 
       // 作答记录统一走 store 收口：计数 + 掌握度/复习调度引擎字段 + 错题自动入本
       // 计时近似为相邻两次提交的间隔（clamp 2s~180s，挂机/跳题只影响快慢分档不影响对错主信号）
@@ -936,6 +1329,7 @@ export default {
         : null;
       this.store.recordPractice(question, isCorrect, timeSpentMs);
       this.resetPracticeClock();
+      this.saveSession();
 
       // 方案 B 语义层（opt-in）：答错后异步问 Jev 错因与是否需要讲解。
       // 不 await —— 判分/收录等主链路已完成，结果回来才补一行展示，失败静默无感知
@@ -945,7 +1339,8 @@ export default {
     },
     async fetchJevInsight(index, question, qType, timeSpentMs) {
       // 上送严格只含本题字段（state 白名单见 buildWrongAnswerAnalysis），不带任何全量画像
-      const result = this.practiceResults[index] || {};
+      const qid = String(question.id);
+      const result = this.practiceResults[qid] || {};
       const payload = buildWrongAnswerAnalysis({
         question: { ...question, typeLabel: TYPE_LABEL[qType] },
         userAnswer: result.userAnswer || '',
@@ -958,7 +1353,7 @@ export default {
         sessionId: this._jevSessionId
       });
       // 过期防御：结果回来时列表已重建 / 该题已不处于答错态 → 丢弃
-      if (!answers || this.practiceResults[index]?.isCorrect !== false) return;
+      if (!answers || this.practiceResults[qid]?.isCorrect !== false) return;
       const cause = ERROR_CAUSE_LABELS[answers.error_cause?.value];
       if (!cause) return;
       const hint = answers.need_explain?.value >= 0.5 ? ' · 建议看讲解' : '';
@@ -996,7 +1391,7 @@ export default {
       // If we're viewing the favorites page and the user just un-favorited an item,
       // remove it from the rendered list — but only if it's no longer present in any
       // underlying list (it could still be a wrong question in 'all' mode).
-      if (!nowFavorite && this.$route.path === '/newHome/favorites') {
+      if (!nowFavorite && this.activePath === '/newHome/favorites') {
         const stillVisible =
           this.subjectOptions === 'all' &&
           this.store.wrongQuestions.some(q => q.id === question.id)
@@ -1015,22 +1410,20 @@ export default {
     },
     changeInput() {
       if (this.searchWord === "") {
-        this.updateShowList()
         this.onSearch = false
+        this.updateShowList()
         this.currentIndex = -1
         this.currentCardIdx = 0
+        this.debouncedSaveSession()
       }
     },
     search() {
-      let temp = this.searchWord ? searchQuestions(this.list, this.searchWord) : this.list;
-      // 背题筛选与搜索叠加：搜索结果之上再按答案过滤
-      temp = this.answerFilter ? filterByAnswer(temp, this.answerFilter, this.type) : temp;
-      temp = filterByKnowledge(temp, this.knowledge, this.knowledgeFilter);
-      this.showList = [...temp]
-      this.onSearch = this.searchWord === "" ? false : true
+      this.onSearch = this.searchWord !== ""
+      this.showList = this.buildFilteredList()
+      this.initShowAnswers()
       this.currentIndex = -1
       this.currentCardIdx = 0
-      this.debouncedSaveSession();
+      this.debouncedSaveSession()
     }
   }
 }
@@ -1144,6 +1537,78 @@ export default {
     }
   }
 
+  .resume-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    margin: 4px 34px 12px;
+    padding: 8px 14px;
+    border-radius: 12px;
+    background: #F4F2FF;
+    border: 1px solid #E2DDFB;
+    font-size: 13px;
+    color: #564D7C;
+    flex-shrink: 0;
+
+    .resume-text {
+      text-align: left;
+
+      strong {
+        color: #6C5DD3;
+        font-weight: 700;
+      }
+    }
+
+    .resume-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .resume-action-btn {
+      border: 1px solid #D8D2F5;
+      background: #FFFFFF;
+      color: #5B4FB5;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      font-family: inherit;
+
+      &:hover {
+        background: #ECE9FC;
+      }
+
+      &.primary {
+        background: #6C5DD3;
+        border-color: #6C5DD3;
+        color: #FFFFFF;
+
+        &:hover {
+          background: #5B4FB5;
+        }
+      }
+
+      &.danger {
+        color: #C2415E;
+        border-color: #F2CAD4;
+
+        &:hover {
+          background: #FFF1F4;
+        }
+      }
+    }
+  }
+
+  .empty-filter-box {
+    padding: 28px 16px;
+  }
+
   .questionCover {
     background-color: #FFFFFF;
     padding: 14px 18px;
@@ -1154,6 +1619,21 @@ export default {
       -1px 0px 8px 0px rgba(230, 232, 240, 0.9),
       1px 0px 8px 0px rgba(230, 232, 240, 0.9),
       0px 1px 8px 0px rgba(230, 232, 240, 0.9);
+    transition: box-shadow 0.3s ease;
+
+    &.is-resume-target {
+      animation: resume-card-pulse 1.3s ease-in-out 2;
+      box-shadow: 0 0 0 2px #6C5DD3, 0 6px 20px rgba(108, 93, 211, 0.22);
+    }
+  }
+
+  @keyframes resume-card-pulse {
+    0%, 100% {
+      box-shadow: 0 0 0 2px #6C5DD3, 0 6px 20px rgba(108, 93, 211, 0.22);
+    }
+    50% {
+      box-shadow: 0 0 0 4px rgba(108, 93, 211, 0.45), 0 8px 24px rgba(108, 93, 211, 0.3);
+    }
   }
 
   // 逐题模式：顶部进度跳转条 + 底部上下题导航栏
@@ -1262,6 +1742,7 @@ export default {
 
   .practice-switch,
   .answer-filter,
+  .progress-filter,
   .dropdown {
     flex-shrink: 0;
   }
@@ -1356,6 +1837,11 @@ export default {
           min-width: 120px;
         }
       }
+    }
+
+    .resume-bar {
+      margin: 4px 12px 10px;
+      padding: 8px 10px;
     }
 
     .questionCover {

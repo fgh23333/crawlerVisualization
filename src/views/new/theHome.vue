@@ -1,5 +1,95 @@
 <script setup>
+import { ref, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import {
+  loadRecentStudies,
+  removeStudyFootprint,
+  clearRecentStudies,
+  formatRelativeTime,
+  SUBJECT_NAMES,
+} from '@/utils/studyProgress'
+import { loadExamSnapshot, clearExamSnapshot, countAnswered } from '@/utils/examSnapshot'
 
+const router = useRouter()
+const recentStudies = ref([])
+const examSnap = ref(null)
+
+function refreshRecords() {
+  recentStudies.value = loadRecentStudies()
+  examSnap.value = loadExamSnapshot()
+}
+
+const primaryRecord = computed(() => recentStudies.value[0] || null)
+const secondaryRecords = computed(() => recentStudies.value.slice(1, 4))
+
+const examMeta = computed(() => {
+  if (!examSnap.value) return null
+  const snap = examSnap.value
+  const isNcre3 = snap.kind === 'ncre3'
+  const subjectLabel = isNcre3
+    ? '计算机三级'
+    : (snap.lesson === 'all' ? '全站' : (SUBJECT_NAMES[snap.lesson] || snap.lesson))
+  const paperLabel = snap.paperId === 'random' ? '随机练习' : `试卷 ${snap.paperId}`
+  const route = isNcre3 ? '/ncre3/exam/random' : `/newHome/exam/${snap.lesson}/${snap.paperId}`
+  return {
+    title: `${subjectLabel} · ${paperLabel}`,
+    answered: countAnswered(snap.answerList),
+    total: snap.questions.length,
+    timeText: formatRelativeTime(snap.savedAt),
+    route,
+  }
+})
+
+function modeTagFor(item) {
+  if (!item) return ''
+  if (item.kind === 'ncre3') return '三级题库'
+  if (item.kind === 'cq') return '计组题库'
+  return item.practiceMode ? '练习模式' : '背题模式'
+}
+
+function positionTextFor(item) {
+  if (!item) return ''
+  if (item.kind === 'cq' && item.page > 0) return `上次看到第 ${item.page} 页`
+  if (item.anchorSeq > 0) return `上次刷到第 ${item.anchorSeq} 题`
+  return '可继续浏览'
+}
+
+function progressPercent(item) {
+  if (!item || !item.total) return 0
+  const count = item.kind === 'cq' ? (item.viewed || 0) : (item.done || item.viewed || 0)
+  return Math.min(100, Math.round((count / item.total) * 100))
+}
+
+function progressLabel(item) {
+  if (!item || !item.total) return ''
+  if (item.kind === 'cq') return `已看 ${item.viewed || 0}/${item.total} 题`
+  const done = item.done || 0
+  if (done > 0 || item.practiceMode) {
+    return `已刷 ${done}/${item.total} 题 (${progressPercent(item)}%)`
+  }
+  return `已看 ${item.viewed || 0}/${item.total} 题`
+}
+
+function openRecord(route) {
+  if (route) router.push(route)
+}
+
+function dropRecord(route) {
+  removeStudyFootprint(route)
+  refreshRecords()
+}
+
+function dropAllRecords() {
+  clearRecentStudies()
+  refreshRecords()
+}
+
+function dropExamSnap() {
+  clearExamSnapshot()
+  refreshRecords()
+}
+
+onMounted(refreshRecords)
 </script>
 
 <template>
@@ -27,6 +117,65 @@
             <span class="sep">·</span>
             <router-link class="feedback_link" to="/newHome/feedback">意见反馈</router-link>
           </p>
+        </div>
+
+        <!-- 做题记录 / 断点续刷入口 -->
+        <div v-if="primaryRecord || examMeta" class="resume-panel">
+          <div class="resume-panel-head">
+            <span class="panel-title">继续刷题 · 最近做题记录</span>
+            <button v-if="recentStudies.length > 0" type="button" class="clear-btn" @click="dropAllRecords">
+              清空记录
+            </button>
+          </div>
+
+          <div v-if="examMeta" class="exam-resume-banner">
+            <div class="exam-resume-info">
+              <span class="exam-tag">未完成模拟卷</span>
+              <span class="exam-title">{{ examMeta.title }}</span>
+              <span class="exam-meta">已答 {{ examMeta.answered }}/{{ examMeta.total }} 题 · {{ examMeta.timeText }}</span>
+            </div>
+            <div class="exam-resume-actions">
+              <button type="button" class="resume-btn primary" @click="openRecord(examMeta.route)">继续作答</button>
+              <button type="button" class="resume-btn ghost" @click="dropExamSnap">放弃</button>
+            </div>
+          </div>
+
+          <div v-if="primaryRecord" class="resume-card">
+            <div class="resume-card-main">
+              <div class="card-title-row">
+                <span class="card-title">{{ primaryRecord.title }}</span>
+                <span class="mode-tag">{{ modeTagFor(primaryRecord) }}</span>
+              </div>
+              <div class="card-meta-row">
+                <span>{{ positionTextFor(primaryRecord) }}</span>
+                <span v-if="progressLabel(primaryRecord)">· {{ progressLabel(primaryRecord) }}</span>
+                <span v-if="primaryRecord.updatedAt">· {{ formatRelativeTime(primaryRecord.updatedAt) }}</span>
+              </div>
+              <div v-if="primaryRecord.total" class="card-progress-track">
+                <div class="card-progress-fill" :style="{ width: progressPercent(primaryRecord) + '%' }"></div>
+              </div>
+            </div>
+            <div class="resume-card-actions">
+              <button type="button" class="resume-btn primary" @click="openRecord(primaryRecord.route)">
+                继续刷题
+              </button>
+              <button type="button" class="icon-close" title="移除记录" @click="dropRecord(primaryRecord.route)">×</button>
+            </div>
+          </div>
+
+          <div v-if="secondaryRecords.length" class="recent-list">
+            <div v-for="item in secondaryRecords" :key="item.route" class="recent-item" @click="openRecord(item.route)">
+              <div class="recent-item-left">
+                <span class="recent-title">{{ item.title }}</span>
+                <span class="recent-pos">{{ positionTextFor(item) }}</span>
+              </div>
+              <div class="recent-item-right">
+                <span class="recent-progress">{{ progressLabel(item) }}</span>
+                <span class="recent-time">{{ formatRelativeTime(item.updatedAt) }}</span>
+                <button type="button" class="icon-close" title="移除记录" @click.stop="dropRecord(item.route)">×</button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="home-sync-banner">
@@ -202,6 +351,259 @@ a:active {
 .GitHub_icon {
   width: 16px;
   height: 16px;
+}
+
+/* 做题记录 / 继续刷题面板（紧凑风格，与同步横幅和快捷入口协调） */
+.resume-panel {
+  margin-top: 14px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e6e2fa;
+  box-shadow: 0 6px 18px rgba(108, 93, 211, 0.08);
+  text-align: left;
+  font-family: 'HarmonyOS Sans SC', '思源黑体', sans-serif;
+  opacity: 0;
+  animation: fadeInUp 0.45s ease-in-out forwards;
+  animation-delay: 0.65s;
+}
+
+.resume-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.resume-panel-head .panel-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #6c5dd3;
+  letter-spacing: 0.4px;
+}
+
+.resume-panel-head .clear-btn {
+  border: none;
+  background: transparent;
+  color: #9a9cb0;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.resume-panel-head .clear-btn:hover {
+  color: #e11d48;
+}
+
+.exam-resume-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  margin-bottom: 10px;
+}
+
+.exam-resume-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 13px;
+}
+
+.exam-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ea580c;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.exam-title {
+  font-weight: 700;
+  color: #7c2d12;
+}
+
+.exam-meta {
+  color: #9a3412;
+}
+
+.exam-resume-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.resume-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f6f4ff;
+  border: 1px solid #e4defc;
+}
+
+.resume-card-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.card-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.card-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #2f2a4a;
+}
+
+.mode-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e6e1fb;
+  color: #5b4fb5;
+}
+
+.card-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: 12.5px;
+  color: #6b6780;
+  margin-bottom: 6px;
+}
+
+.card-progress-track {
+  height: 5px;
+  width: 100%;
+  border-radius: 999px;
+  background: #e3e0f3;
+  overflow: hidden;
+}
+
+.card-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8b7cf0, #6c5dd3);
+  transition: width 0.25s ease;
+}
+
+.resume-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.resume-btn {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.resume-btn.primary {
+  background: #6c5dd3;
+  color: #fff;
+}
+
+.resume-btn.primary:hover {
+  background: #5b4fb5;
+}
+
+.resume-btn.ghost {
+  background: transparent;
+  border-color: #fdba74;
+  color: #9a3412;
+}
+
+.icon-close {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: #9a9cb0;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.icon-close:hover {
+  background: rgba(225, 29, 72, 0.1);
+  color: #e11d48;
+}
+
+.recent-list {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.recent-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: #fafafe;
+  border: 1px solid #f0eef9;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.recent-item:hover {
+  background: #f1eeff;
+  border-color: #dfd9fa;
+}
+
+.recent-item-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.recent-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #3f3a59;
+}
+
+.recent-pos {
+  font-size: 12px;
+  color: #6c5dd3;
+}
+
+.recent-item-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: #8f95b2;
 }
 
 .home-sync-banner {
@@ -403,6 +805,25 @@ a:active {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     margin-top: 18px;
     gap: 10px;
+  }
+
+  .resume-panel {
+    padding: 12px 12px;
+  }
+
+  .resume-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .resume-card-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .recent-item-right {
+    width: 100%;
+    justify-content: space-between;
   }
 }
 </style>

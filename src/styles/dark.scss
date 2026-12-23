@@ -934,3 +934,207 @@ html.dark {
     color: #C7C9D4;
   }
 }
+
+// ─────────────────────────────────────────────────────────────
+// 做题记录与断点续刷（首页面板、续刷条、历史徽标、NCRE3/计组）
+// ─────────────────────────────────────────────────────────────
+html.dark {
+  #questionCard {
+    .resume-bar {
+      background: #222036;
+      border-color: #363156;
+      color: #C7C9D4;
+
+      strong {
+        color: #A78BFA;
+      }
+
+      .resume-action-btn {
+        background: #2B2A40;
+        border-color: #3F3B5F;
+        color: #D2CBFF;
+
+        &:hover {
+          background: #363354;
+        }
+
+        &.primary {
+          background: #6C5DD3;
+          border-color: #6C5DD3;
+          color: #FFFFFF;
+        }
+
+        &.danger {
+          color: #FF8DA1;
+          border-color: rgba(255, 123, 147, 0.35);
+          background: rgba(225, 29, 72, 0.12);
+        }
+      }
+    }
+
+    .questionCover.is-resume-target {
+      box-shadow: 0 0 0 2px #8B7CF0, 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+  }
+
+  .typeCover .questionTypeCover .right .questionType .record-tag {
+    &.record-mastered {
+      color: #7DD87D;
+      background: rgba(22, 163, 74, 0.16);
+      border-color: rgba(125, 216, 125, 0.32);
+    }
+
+    &.record-wrong {
+      color: #FF8DA1;
+      background: rgba(225, 29, 72, 0.16);
+      border-color: rgba(255, 141, 161, 0.32);
+    }
+  }
+
+  .ncre3-category .theory-toolbar {
+    background: #1B1C28;
+
+    .count {
+      color: #C7C9D4;
+    }
+
+    .progress-chip {
+      background: #232433;
+      color: #A78BFA;
+    }
+  }
+
+  .ncre3-category .questions-list > .ncre3-resume-bar,
+  .ncre3-resume-bar,
+  .cq-resume-banner {
+    background: #222036;
+    border-color: #363156;
+    color: #C7C9D4;
+
+    strong {
+      color: #A78BFA;
+    }
+
+    .ncre3-resume-btn,
+    .cq-resume-btn {
+      background: #2B2A40;
+      border-color: #3F3B5F;
+      color: #D2CBFF;
+
+      &.primary {
+        background: #6C5DD3;
+        border-color: #6C5DD3;
+        color: #fff;
+      }
+
+      &.danger {
+        color: #FF8DA1;
+        border-color: rgba(255, 123, 147, 0.35);
+        background: rgba(225, 29, 72, 0.12);
+      }
+    }
+  }
+
+  .ncre3-category .questions-list > .ncre3-item-wrap {
+    background: transparent;
+  }
+
+  .theory-card.is-resume-target,
+  .ncre3-item-wrap.is-resume-target {
+    box-shadow: 0 0 0 2px #8B7CF0, 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  .theory-card .card-header .record-tag {
+    &.record-mastered {
+      color: #7DD87D;
+      background: rgba(22, 163, 74, 0.16);
+      border-color: rgba(125, 216, 125, 0.32);
+    }
+
+    &.record-wrong {
+      color: #FF8DA1;
+      background: rgba(225, 29, 72, 0.16);
+      border-color: rgba(255, 141, 161, 0.32);
+    }
+  }
+
+  .ncre3-resume-card {
+    background: #222036;
+    border-color: #363156;
+
+    .resume-title {
+      color: #E2E4EC;
+    }
+
+    .resume-meta {
+      color: #9A9CB0;
+    }
+  }
+
+  .resume-panel {
+    background: #1B1C28;
+    border-color: #2E2B46;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.32);
+  }
+
+  .resume-panel-head .panel-title {
+    color: #A78BFA;
+  }
+
+  .exam-resume-banner {
+    background: #2B2118;
+    border-color: #5C3D24;
+
+    .exam-title {
+      color: #FDBA74;
+    }
+
+    .exam-meta {
+      color: #E7C3A1;
+    }
+  }
+
+  .resume-card {
+    background: #222036;
+    border-color: #363156;
+
+    .card-title {
+      color: #E2E4EC;
+    }
+
+    .mode-tag {
+      background: #2F2A50;
+      color: #C5B8FF;
+    }
+
+    .card-meta-row {
+      color: #9A9CB0;
+    }
+
+    .card-progress-track {
+      background: #2F2E44;
+    }
+  }
+
+  .recent-item {
+    background: #20212F;
+    border-color: #2E2F44;
+
+    &:hover {
+      background: #292740;
+      border-color: #3E3A60;
+    }
+
+    .recent-title {
+      color: #D7D9E4;
+    }
+
+    .recent-pos {
+      color: #A78BFA;
+    }
+
+    .recent-item-right {
+      color: #8F93A8;
+    }
+  }
+}

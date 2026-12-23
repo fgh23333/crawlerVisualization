@@ -3,6 +3,21 @@
     <h1 class="page-title">计算机三级实操题库</h1>
     <p class="page-desc">全国计算机等级考试三级 - 软件测试技术答案参考</p>
 
+    <div v-if="latestNcre3" class="ncre3-resume-card" @click="$router.push(latestNcre3.route)">
+      <div class="resume-card-info">
+        <span class="resume-badge">继续上次刷题</span>
+        <span class="resume-title">{{ latestNcre3.title }}</span>
+        <span class="resume-meta">
+          <template v-if="latestNcre3.anchorSeq > 0">上次刷到第 {{ latestNcre3.anchorSeq }} 题</template>
+          <template v-if="latestNcre3.total"> · 已刷 {{ latestNcre3.done || 0 }}/{{ latestNcre3.total }} 题</template>
+          <template v-if="latestNcre3.updatedAt"> · {{ formatRelativeTime(latestNcre3.updatedAt) }}</template>
+        </span>
+      </div>
+      <el-button type="primary" size="small" round @click.stop="$router.push(latestNcre3.route)">
+        继续刷题
+      </el-button>
+    </div>
+
     <div class="category-grid">
       <div v-for="cat in categories" :key="cat.key" class="category-card" @click="$router.push(`/ncre3/${cat.key}`)">
         <div class="icon-circle" :style="{ background: cat.color }">
@@ -17,7 +32,16 @@
 </template>
 
 <script setup>
+import { ref, onMounted } from 'vue'
 import { Coin, Connection, Cpu, Edit, DataAnalysis, Document } from '@element-plus/icons-vue'
+import { loadRecentStudies, formatRelativeTime } from '@/utils/studyProgress'
+
+const latestNcre3 = ref(null)
+
+onMounted(() => {
+  const list = loadRecentStudies('ncre3')
+  latestNcre3.value = list[0] || null
+})
 
 const categories = [
   {
@@ -86,7 +110,55 @@ const categories = [
   .page-desc {
     font-size: 15px;
     color: #888;
-    margin-bottom: 32px;
+    margin-bottom: 24px;
+  }
+
+  .ncre3-resume-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px;
+    margin-bottom: 24px;
+    border-radius: 16px;
+    background: #F6F4FF;
+    border: 1px solid #E4DEFC;
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+
+    &:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 18px rgba(108, 93, 211, 0.14);
+    }
+
+    .resume-card-info {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 10px;
+      text-align: left;
+    }
+
+    .resume-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #6C5DD3;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .resume-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #2F2A4A;
+    }
+
+    .resume-meta {
+      font-size: 13px;
+      color: #6B6780;
+    }
   }
 
   .category-grid {
