@@ -25,7 +25,11 @@ const props = defineProps({
   // 环境是否支持端侧 AI：不支持时整个入口不渲染
   aiAvailable: { type: Boolean, default: false },
   // Jev 错因洞察（opt-in，父组件异步取回后注入；空串不渲染）
-  practiceInsight: { type: String, default: '' }
+  practiceInsight: { type: String, default: '' },
+  // 历史作答记录（store.userRecords[question.id]），用于展示已刷/错题状态徽标
+  record: { type: Object, default: null },
+  // 断点续刷高亮态
+  isResumeTarget: { type: Boolean, default: false }
 })
 
 const emit = defineEmits(['toggle-answer', 'toggle-fav', 'toggle-mark', 'submit-practice', 'ask-ai', 'find-similar'])
@@ -33,18 +37,30 @@ const emit = defineEmits(['toggle-answer', 'toggle-fav', 'toggle-mark', 'submit-
 const options = ['A', 'B', 'C', 'D', 'E']
 const type = computed(() => getQuestionType(props.question))
 
+// 历史做题记录徽标：无记录时不渲染
+const recordBadge = computed(() => {
+  if (!props.record || !(props.record.attempted > 0)) return null
+  if (props.record.errorCount > 0) {
+    return { label: `已刷 ${props.record.attempted}次 · 错${props.record.errorCount}次`, status: 'wrong' }
+  }
+  return {
+    label: props.record.attempted === 1 ? '已刷 · 正确' : `已刷 ${props.record.attempted}次 · 全对`,
+    status: 'mastered'
+  }
+})
+
 // 收录时间标签：旧缓存数据无 collectedAt 字段时不显示
 const collectedLabel = computed(() =>
   props.question.collectedAt ? `收录于 ${String(props.question.collectedAt).slice(0, 7)}` : ''
 )
 
-// 练习输入本地状态：初始/回填自 practiceAnswer prop（父组件仍按下标存储）
+// 练习输入本地状态：初始/回填自 practiceAnswer prop（按题目 ID 存储）
 const localChoice = ref(typeof props.practiceAnswer === 'string' ? props.practiceAnswer : null) // 判断/单选
 const localMulti = ref(Array.isArray(props.practiceAnswer) ? [...props.practiceAnswer] : [])      // 多选
 const localFill = ref(typeof props.practiceAnswer === 'string' ? props.practiceAnswer : '')       // 填空
 
-// 父组件重置 practiceAnswers（练习模式切换/路由切换）时，同步清空本地输入
-watch(() => props.practiceAnswer, (val) => {
+// 父组件重置/恢复 practiceAnswers 或切换题目时，同步本地输入
+watch(() => [props.question.id, props.practiceAnswer], ([, val]) => {
   localChoice.value = typeof val === 'string' ? val : null
   localMulti.value = Array.isArray(val) ? [...val] : []
   localFill.value = typeof val === 'string' ? val : ''
@@ -111,6 +127,7 @@ onBeforeUnmount(() => { if (_aiParseTimer) clearTimeout(_aiParseTimer) })
           <span>{{ TYPE_LABEL[type] }}</span>
           <span v-if="collectedLabel" class="collected-tag">{{ collectedLabel }}</span>
           <span v-if="question.isHighFreq" class="freq-tag">高频</span>
+          <span v-if="recordBadge" class="record-tag" :class="'record-' + recordBadge.status">{{ recordBadge.label }}</span>
           <span v-if="knowledgeLabel" class="knowledge-tag" :title="'知识点：' + knowledgeLabel">{{ knowledgeLabel }}</span>
         </div>
         <div class="questionStem">{{ question.questionStem }}</div>
@@ -508,6 +525,30 @@ onBeforeUnmount(() => { if (_aiParseTimer) clearTimeout(_aiParseTimer) })
           background: rgba(232, 130, 30, 0.1);
           border: 1px solid rgba(232, 130, 30, 0.35);
           vertical-align: 4px;
+        }
+
+        // 历史作答状态徽标
+        .record-tag {
+          margin-left: 8px;
+          padding: 1px 8px;
+          border-radius: 10px;
+          font-size: 12px;
+          font-weight: 500;
+          letter-spacing: 0.5px;
+          vertical-align: 4px;
+          white-space: nowrap;
+
+          &.record-mastered {
+            color: #16a34a;
+            background: rgba(22, 163, 74, 0.1);
+            border: 1px solid rgba(22, 163, 74, 0.28);
+          }
+
+          &.record-wrong {
+            color: #e11d48;
+            background: rgba(225, 29, 72, 0.08);
+            border: 1px solid rgba(225, 29, 72, 0.28);
+          }
         }
       }
 

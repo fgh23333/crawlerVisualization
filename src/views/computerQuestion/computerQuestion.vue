@@ -1,5 +1,5 @@
 <template>
-  <div class="cq-page">
+  <div class="cq-page" ref="cqRootEl">
     <!-- 头部 -->
     <div class="page-header">
       <button class="back-btn" @click="$router.push('/newHome')">
@@ -100,6 +100,11 @@
     </div>
 
     <!-- 结果提示 -->
+    <div v-if="viewMode !== 'graph' && restoredFromPage > 1" class="cq-resume-banner">
+      <span>已恢复到上次浏览的第 <strong>{{ restoredFromPage }}</strong> 页</span>
+      <button type="button" class="cq-resume-btn" @click="goFirstPage">回到第 1 页</button>
+    </div>
+
     <div v-if="viewMode !== 'graph' && !activeKp && (searchQuery || activeType !== 'all' || viewMode === 'favorites')" class="result-info">
       <template v-if="viewMode === 'favorites' && !store.favorites.length">
         收藏夹为空，点击题目右上角的 ☆ 收藏题目
@@ -215,10 +220,20 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { Download, Search, ArrowLeft, Star, StarFilled, List, Share, Close } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useComputerQuestionStore } from '@/stores/computerQuestion'
+import {
+  CQ_SESSION_KEY,
+  readStorageJson,
+  writeStorageJson,
+  recordStudyFootprint,
+  findScrollContainer,
+  getContainerScrollTop,
+  setContainerScrollTop,
+  attachScrollListener,
+} from '@/utils/studyProgress'
 import KnowledgeGraph from './KnowledgeGraph.vue'
 
 const store = useComputerQuestionStore()
@@ -231,6 +246,7 @@ const CDN_KG   = `${BASE}/raw/computer-question/knowledge_graph.json`
 const CDN_IMG  = `${BASE}/raw/computer-question/images/`
 const PAGE_SIZE = 20
 
+const cqRootEl       = ref(null)
 const questions      = ref([])
 const loading        = ref(true)
 const loadError      = ref(false)
@@ -241,6 +257,13 @@ const showAnswerSet  = ref(new Set())
 const showAllAnswers = ref(false)
 const exporting      = ref(false)
 const currentPage    = ref(1)
+const restoredFromPage = ref(0)
+
+let restoringSession = false
+let cqHasInteracted = false
+let cqSaveTimer = null
+let cqScrollTimer = null
+let cqDetachScroll = null
 
 // 知识图谱
 const kgNodes     = ref([])   // 全部节点（root + chapter + kp）
@@ -295,7 +318,18 @@ const pagedQuestions = computed(() => {
   return filteredQuestions.value.slice(start, start + PAGE_SIZE)
 })
 
-watch([activeType, searchQuery, viewMode], () => { currentPage.value = 1 })
+watch([activeType, searchQuery, viewMode], () => {
+  if (restoringSession) return
+  currentPage.value = 1
+  cqHasInteracted = true
+  debouncedSaveCqSession()
+})
+
+watch(currentPage, () => {
+  if (restoringSession) return
+  cqHasInteracted = true
+  debouncedSaveCqSession()
+})
 
 function switchView(mode) {
   viewMode.value = mode
@@ -361,9 +395,104 @@ function toggleAnswer(id) {
   const s = new Set(showAnswerSet.value)
   s.has(id) ? s.delete(id) : s.add(id)
   showAnswerSet.value = s
+  cqHasInteracted = true
+  debouncedSaveCqSession()
 }
 
-watch(showAllAnswers, () => { showAnswerSet.value = new Set() })
+watch(showAllAnswers, () => {
+  if (restoringSession) return
+  showAnswerSet.value = new Set()
+  cqHasInteracted = true
+  debouncedSaveCqSession()
+})
+
+function saveCqSession() {
+  if (!questions.value.length) return
+  const container = findScrollContainer(cqRootEl.value)
+  const scrollTop = Math.round(getContainerScrollTop(container))
+  const payload = {
+    viewMode: viewMode.value === 'graph' ? 'bank' : viewMode.value,
+    activeType: activeType.value,
+    currentPage: currentPage.value,
+    searchQuery: searchQuery.value,
+    showAllAnswers: showAllAnswers.value,
+    viewedIds: [...showAnswerSet.value],
+    scrollTop,
+    ts: Date.now(),
+  }
+  writeStorageJson(CQ_SESSION_KEY, payload)
+
+  if (cqHasInteracted || currentPage.value > 1 || scrollTop > 80 || showAnswerSet.value.size > 0) {
+    recordStudyFootprint({
+      route: '/computer-question',
+      kind: 'cq',
+      title: '计算机组成原理',
+      page: currentPage.value,
+      anchorSeq: (currentPage.value - 1) * PAGE_SIZE + 1,
+      viewed: showAllAnswers.value ? questions.value.length : showAnswerSet.value.size,
+      total: questions.value.length,
+      updatedAt: Date.now(),
+    })
+  }
+}
+
+function debouncedSaveCqSession() {
+  if (restoringSession) return
+  if (cqSaveTimer) clearTimeout(cqSaveTimer)
+  cqSaveTimer = setTimeout(() => {
+    cqSaveTimer = null
+    saveCqSession()
+  }, 300)
+}
+
+function restoreCqSession() {
+  const s = readStorageJson(CQ_SESSION_KEY, null)
+  if (!s || typeof s !== 'object') return
+  restoringSession = true
+  if (s.viewMode === 'bank' || s.viewMode === 'favorites') viewMode.value = s.viewMode
+  if (['all', 'single', 'multiple', 'fill'].includes(s.activeType)) activeType.value = s.activeType
+  if (typeof s.searchQuery === 'string') searchQuery.value = s.searchQuery
+  if (typeof s.showAllAnswers === 'boolean') showAllAnswers.value = s.showAllAnswers
+  if (Array.isArray(s.viewedIds)) showAnswerSet.value = new Set(s.viewedIds)
+  nextTick(() => {
+    const clampedPage = Math.min(totalPages.value, Math.max(1, Number(s.currentPage) || 1))
+    currentPage.value = clampedPage
+    if (clampedPage > 1) restoredFromPage.value = clampedPage
+    nextTick(() => {
+      restoringSession = false
+      if (Number(s.scrollTop) > 40) {
+        setContainerScrollTop(findScrollContainer(cqRootEl.value), Number(s.scrollTop))
+      }
+    })
+  })
+}
+
+function goFirstPage() {
+  currentPage.value = 1
+  restoredFromPage.value = 0
+  scrollTop()
+  debouncedSaveCqSession()
+}
+
+function onCqScroll() {
+  if (restoringSession || loading.value || !questions.value.length) return
+  if (cqScrollTimer) return
+  cqScrollTimer = setTimeout(() => {
+    cqScrollTimer = null
+    if (restoringSession || loading.value) return
+    const top = getContainerScrollTop(findScrollContainer(cqRootEl.value))
+    if (top > 80) cqHasInteracted = true
+    debouncedSaveCqSession()
+  }, 250)
+}
+
+function handleCqPageLeave() {
+  if (cqSaveTimer) {
+    clearTimeout(cqSaveTimer)
+    cqSaveTimer = null
+  }
+  saveCqSession()
+}
 
 function handleFavorite(q) {
   const added = store.toggleFavorite(q)
@@ -391,6 +520,9 @@ async function loadData() {
     loadError.value = true
   } finally {
     loading.value = false
+  }
+  if (!loadError.value && questions.value.length) {
+    restoreCqSession()
   }
 }
 
@@ -498,16 +630,58 @@ ${list.map(q => buildQuestionHTML(q)).join('')}
 }
 
 function scrollTop() {
-  document.documentElement.scrollTo({ top: 0, behavior: 'smooth' })
+  setContainerScrollTop(findScrollContainer(cqRootEl.value), 0, 'smooth')
 }
 
-onMounted(loadData)
+onMounted(() => {
+  loadData()
+  cqDetachScroll = attachScrollListener(findScrollContainer(cqRootEl.value), onCqScroll)
+  window.addEventListener('pagehide', handleCqPageLeave)
+  window.addEventListener('beforeunload', handleCqPageLeave)
+})
+
+onBeforeUnmount(() => {
+  if (cqDetachScroll) cqDetachScroll()
+  window.removeEventListener('pagehide', handleCqPageLeave)
+  window.removeEventListener('beforeunload', handleCqPageLeave)
+  if (cqSaveTimer) clearTimeout(cqSaveTimer)
+  if (cqScrollTimer) clearTimeout(cqScrollTimer)
+  saveCqSession()
+})
 </script>
 
 <style lang="scss" scoped>
 .cq-page {
   max-width: 1200px;
   margin: 0 auto;
+}
+
+.cq-resume-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: #f4f2ff;
+  border: 1px solid #e2ddfb;
+  font-size: 13px;
+  color: #564d7c;
+
+  strong {
+    color: #6c5dd3;
+  }
+
+  .cq-resume-btn {
+    border: 1px solid #d8d2f5;
+    background: #fff;
+    color: #5b4fb5;
+    font-size: 12px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
 }
 
 .page-header {

@@ -4,6 +4,7 @@ import { ref, computed } from 'vue'
 export const useNcre3Store = defineStore('ncre3', () => {
   const likeList = ref([])
   const wrongList = ref([])
+  const userRecords = ref({})
   const currentCategory = ref('')
   const questionBank = ref([])
 
@@ -55,14 +56,26 @@ export const useNcre3Store = defineStore('ncre3', () => {
     wrongList.value = []
   }
 
+  function recordPractice(question, isCorrect) {
+    if (!question || question.id === undefined || question.id === null) return
+    const key = String(question.id)
+    const prev = userRecords.value[key] || { attempted: 0, errorCount: 0, lastAttemptAt: null }
+    userRecords.value[key] = {
+      attempted: (prev.attempted || 0) + 1,
+      errorCount: (prev.errorCount || 0) + (isCorrect ? 0 : 1),
+      lastAttemptAt: Date.now(),
+    }
+    if (!isCorrect) addWrong(question)
+  }
+
   return {
-    likeList, wrongList, currentCategory, questionBank, allFavorites,
+    likeList, wrongList, userRecords, currentCategory, questionBank, allFavorites,
     loadQuestions, addLike, removeLike, isLiked,
     addWrong, removeWrong, isWrong,
-    clearLikeList, clearWrongList
+    clearLikeList, clearWrongList, recordPractice
   }
 }, {
   persist: {
-    pick: ['likeList', 'wrongList']
+    pick: ['likeList', 'wrongList', 'userRecords']
   }
 })
