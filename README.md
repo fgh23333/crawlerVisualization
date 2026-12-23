@@ -105,6 +105,8 @@
 - `decisions.js` — AI 错因洞察（Workers AI）
 - `wrongstats.js` — 匿名错题计数（D1，幂等去重 + 限流；迁移见 `migrations/`）
 
+站点对外信息检索通过 **Cloudflare Search for Agents**（`https://bank.635262140.xyz/.well-known/search`）暴露，仅索引站点指南与功能文档（不含试题数据）；文档源文件位于 `docs/site-search/`，更新后可执行 `node scripts/sync-site-docs.mjs --sync` 同步至 R2 并刷新索引。
+
 更多开发约定见 [CLAUDE.md](CLAUDE.md) 与 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 📂 项目结构 (Project Structure)
