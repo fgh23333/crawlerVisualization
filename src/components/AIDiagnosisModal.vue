@@ -48,6 +48,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { CircleCheckFilled, WarningFilled, CircleCloseFilled } from '@element-plus/icons-vue'
 import { useAiStore } from '@/stores/ai'
 import { getBrowserInfo, hasWebGPU, getPromptAPI, getSummarizerAPI } from '@/utils/builtinAI'
 
@@ -151,7 +152,7 @@ const checkItems = computed(() => {
 })
 
 function iconOf(status) {
-    return { ok: 'CircleCheckFilled', warn: 'WarningFilled', fail: 'CircleCloseFilled' }[status] || 'CircleCheckFilled'
+    return { ok: CircleCheckFilled, warn: WarningFilled, fail: CircleCloseFilled }[status] || CircleCheckFilled
 }
 function statusLabel(status) {
     return { warn: '提醒', fail: '未通过' }[status] || status

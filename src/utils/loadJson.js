@@ -1,10 +1,15 @@
 /**
  * 运行时 JSON 数据加载器
- * 从 Cloudflare R2 拉取题库数据，带 localStorage 缓存 + 版本检查
+ * 从 Cloudflare R2 拉取题库数据，带缓存 + 版本检查
  *
  * 环境变量:
  *   VITE_DATA_URL - R2 数据源地址（如 https://data.example.com）
  *                   未配置时回退到本地 /src/assets/ 的静态导入
+ *
+ * 存储策略：
+ *   优先使用 Cache API（qb-bank-cache-v1），与 localStorage 的 5MB 配额彻底隔离，
+ *   避免题库大 JSON 挤占错题/收藏/断点续刷空间；Cache API 不可用时自动降级 localStorage，
+ *   命中旧版 localStorage 缓存时自动迁移进 Cache API 并释放原键。
  */
 
 const DATA_URL = import.meta.env.VITE_DATA_URL || ''
@@ -12,6 +17,21 @@ const CACHE_PREFIX = 'qb_'
 // fetchJson 路径一律以 '/' 开头，替换非字母数字后键名均为 'qb__...'，仅清理数据缓存，保留用户偏好
 const DATA_CACHE_PREFIX = 'qb__'
 const VERSION_KEY = 'qb_version'
+export const BANK_CACHE_NAME = 'qb-bank-cache-v1'
+const CACHE_ORIGIN = 'https://qb-cache.local'
+
+function cacheRequestKey(path) {
+  return `${CACHE_ORIGIN}${path}`
+}
+
+async function openBankCache() {
+  if (typeof caches === 'undefined' || typeof caches.open !== 'function') return null
+  try {
+    return await caches.open(BANK_CACHE_NAME)
+  } catch {
+    return null
+  }
+}
 
 // ======================== 版本检查 ========================
 
@@ -34,7 +54,7 @@ function ensureVersionChecked() {
       const old = localStorage.getItem(VERSION_KEY)
       if (version && version !== old) {
         // 数据版本变了，清掉旧题库缓存
-        clearDataCache()
+        await clearDataCache()
         localStorage.setItem(VERSION_KEY, version)
       }
     } catch {
@@ -47,13 +67,18 @@ function ensureVersionChecked() {
   return versionPromise
 }
 
-function clearDataCache() {
+async function clearDataCache() {
   const keys = []
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i)
     if (k?.startsWith(DATA_CACHE_PREFIX)) keys.push(k)
   }
   keys.forEach(k => localStorage.removeItem(k))
+  if (typeof caches !== 'undefined' && typeof caches.delete === 'function') {
+    try {
+      await caches.delete(BANK_CACHE_NAME)
+    } catch { /* 静默 */ }
+  }
 }
 
 // 启动时后台预热版本检查
@@ -66,11 +91,37 @@ async function fetchJson(path) {
   await ensureVersionChecked()
   const url = DATA_URL ? `${DATA_URL}${path}` : path
   const cacheKey = CACHE_PREFIX + path.replace(/[^a-zA-Z0-9]/g, '_')
+  const cache = await openBankCache()
+  const reqKey = cacheRequestKey(path)
 
-  // 1. 先尝试 localStorage 缓存
+  // 1a. 优先读 Cache API
+  if (cache) {
+    try {
+      const hit = await cache.match(reqKey)
+      if (hit) {
+        return await hit.json()
+      }
+    } catch {
+      try { await cache.delete(reqKey) } catch { /* 静默 */ }
+    }
+  }
+
+  // 1b. 兼容旧版 localStorage 缓存（若 Cache API 可用则顺手迁移并释放 5MB 配额）
   const cached = localStorage.getItem(cacheKey)
   if (cached) {
-    try { return JSON.parse(cached) } catch { /* 缓存损坏，继续拉取 */ }
+    try {
+      const parsed = JSON.parse(cached)
+      if (cache) {
+        try {
+          await cache.put(reqKey, new Response(cached, { headers: { 'Content-Type': 'application/json' } }))
+          localStorage.removeItem(cacheKey)
+        } catch { /* 迁移失败不阻断读取 */ }
+      }
+      return parsed
+    } catch {
+      // 缓存损坏，清理后走网络
+      localStorage.removeItem(cacheKey)
+    }
   }
 
   // 2. 从 R2 / CDN 拉取
@@ -78,13 +129,20 @@ async function fetchJson(path) {
   if (!res.ok) throw new Error(`加载失败: ${path} (${res.status})`)
   const data = await res.json()
 
-  // 3. 写入 localStorage 缓存（下次秒开）
-  try {
-    localStorage.setItem(cacheKey, JSON.stringify(data))
-  } catch {
-    // localStorage 满了，清旧数据重试
-    clearDataCache()
-    try { localStorage.setItem(cacheKey, JSON.stringify(data)) } catch { /* 放弃缓存 */ }
+  // 3. 写入缓存（优先 Cache API，不可用时回退 localStorage）
+  if (cache) {
+    try {
+      await cache.put(reqKey, new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } }))
+      localStorage.removeItem(cacheKey)
+    } catch { /* 静默放弃 */ }
+  } else {
+    try {
+      localStorage.setItem(cacheKey, JSON.stringify(data))
+    } catch {
+      // localStorage 满了，清旧数据重试
+      await clearDataCache()
+      try { localStorage.setItem(cacheKey, JSON.stringify(data)) } catch { /* 放弃缓存 */ }
+    }
   }
 
   return data

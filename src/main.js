@@ -7,7 +7,6 @@ import 'element-plus/dist/index.css'
 // Element Plus 官方暗色变量（html.dark 生效），自定义界面覆盖见 styles/dark.scss
 import 'element-plus/theme-chalk/dark/css-vars.css'
 import './styles/dark.scss'
-import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import { initWrongStats } from './utils/wrongStats'
 import { initTheme } from './utils/theme'
 import { initZoom } from './utils/uiPrefs'
@@ -15,11 +14,6 @@ import { useQuestionStore } from './stores/question'
 import { initWebMcp } from './utils/webmcp'
 
 const app = createApp(App)
-
-// Register all Element Plus icons globally
-for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
-  app.component(key, component)
-}
 
 app.use(pinia)
 app.use(router)

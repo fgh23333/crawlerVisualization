@@ -155,3 +155,78 @@ describe('version.json 版本校验与缓存清理', () => {
     expect(localStorage.getItem('qb_version')).toBe('2026-06-01T00:00:00Z')
   })
 })
+
+function createMockCacheStorage() {
+  const stores = new Map()
+  return {
+    stores,
+    async open(name) {
+      if (!stores.has(name)) stores.set(name, new Map())
+      const map = stores.get(name)
+      return {
+        async match(req) {
+          const k = typeof req === 'string' ? req : req.url
+          const raw = map.get(k)
+          return raw ? { json: async () => JSON.parse(raw) } : undefined
+        },
+        async put(req, res) {
+          const k = typeof req === 'string' ? req : req.url
+          const text = typeof res.text === 'function' ? await res.text() : JSON.stringify(await res.json())
+          map.set(k, text)
+        },
+        async delete(req) {
+          const k = typeof req === 'string' ? req : req.url
+          return map.delete(k)
+        },
+        async keys() {
+          return [...map.keys()].map((url) => ({ url }))
+        },
+      }
+    },
+    async delete(name) {
+      return stores.delete(name)
+    },
+  }
+}
+
+describe('Cache API 优先存储与旧版 localStorage 迁移', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  it('Cache API 可用时不写 localStorage，且第二次直接命中 Cache API', async () => {
+    const mockCaches = createMockCacheStorage()
+    vi.stubGlobal('caches', mockCaches)
+    vi.resetModules()
+    const { loadQuestionBank: loadWithCache, BANK_CACHE_NAME } = await import('../src/utils/loadJson')
+
+    const data = [{ id: 'c1', questionStem: '题1', option: ['A', 'B'], answer: 'A' }]
+    respondOnce(data)
+    const first = await loadWithCache('Marx', 'rightWrong')
+    expect(first).toEqual([{ ...data[0], isHighFreq: false }])
+    expect(localStorage.getItem('qb__rewrite_Marx_rightWrong_json')).toBeNull()
+    expect(mockCaches.stores.get(BANK_CACHE_NAME).size).toBe(1)
+
+    const second = await loadWithCache('Marx', 'rightWrong')
+    expect(second).toEqual([{ ...data[0], isHighFreq: false }])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('命中旧版 localStorage 缓存时自动迁移进 Cache API 并释放原键', async () => {
+    const mockCaches = createMockCacheStorage()
+    vi.stubGlobal('caches', mockCaches)
+    vi.resetModules()
+    const { loadQuestionBank: loadWithCache, BANK_CACHE_NAME } = await import('../src/utils/loadJson')
+
+    const legacyData = [{ id: 'legacy_1', questionStem: '旧缓存题', option: [], answer: '答案' }]
+    localStorage.setItem('qb__rewrite_CMH_fillingBlank_json', JSON.stringify(legacyData))
+
+    const res = await loadWithCache('CMH', 'fillingBlank')
+    expect(res).toEqual([{ ...legacyData[0], isHighFreq: false }])
+    expect(fetchMock).toHaveBeenCalledTimes(0)
+    expect(localStorage.getItem('qb__rewrite_CMH_fillingBlank_json')).toBeNull()
+    expect(mockCaches.stores.get(BANK_CACHE_NAME).size).toBe(1)
+  })
+})

@@ -33,8 +33,10 @@
 <script>
 import { useQuestionStore } from '@/stores/question';
 import { loadQuestionBank } from '@/utils/loadJson';
+import { Star } from '@element-plus/icons-vue';
 
 export default {
+    components: { Star },
     data() {
         return {
             table: [],

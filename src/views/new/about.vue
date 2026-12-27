@@ -83,23 +83,35 @@
         </div>
 
         <!-- 导出同步码对话框 -->
-        <el-dialog v-model="exportDialogVisible" title="生成同步码" width="500px">
-            <p>将生成包含收藏夹、错题本、标记、学习记录和答案查看状态的同步码。</p>
+        <el-dialog v-model="exportDialogVisible" title="导出全量数据" width="500px">
+            <p>将导出包含收藏夹、错题本、标记、学习记录、答案查看状态与断点续刷进度的全量备份。</p>
             <el-divider />
             <div v-if="exportCode">
                 <el-input type="textarea" v-model="exportCode" :rows="4" readonly />
-                <el-button type="primary" size="small" @click="copyCode" style="margin-top:8px">
-                    复制到剪贴板
-                </el-button>
+                <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+                    <el-button type="primary" size="small" @click="copyCode">复制到剪贴板</el-button>
+                    <el-button type="success" size="small" @click="downloadAllBackup">下载 JSON 备份</el-button>
+                </div>
             </div>
-            <div v-else>
+            <div v-else style="display:flex;gap:8px;flex-wrap:wrap">
                 <el-button type="primary" @click="generateExportCode">生成同步码</el-button>
+                <el-button type="success" @click="downloadAllBackup">直接下载 JSON 备份</el-button>
             </div>
         </el-dialog>
 
         <!-- 导入同步码对话框 -->
-        <el-dialog v-model="importDialogVisible" title="导入同步码" width="500px">
-            <el-input type="textarea" v-model="importCode" :rows="4" placeholder="粘贴同步码" />
+        <el-dialog v-model="importDialogVisible" title="导入全量数据" width="500px">
+            <el-radio-group v-model="importMode" size="small" style="margin-bottom:12px">
+                <el-radio-button value="code">粘贴同步码</el-radio-button>
+                <el-radio-button value="file">上传 JSON 备份</el-radio-button>
+            </el-radio-group>
+            <el-input v-if="importMode === 'code'" type="textarea" v-model="importCode" :rows="4" placeholder="粘贴同步码" />
+            <el-upload v-else :auto-upload="false" :limit="1" accept=".json,.txt"
+                :on-change="handleBackupFileChange" :on-remove="clearBackupFile">
+                <template #trigger>
+                    <el-button type="primary" size="small">选择备份文件 (.json)</el-button>
+                </template>
+            </el-upload>
             <div v-if="importPreview" style="margin-top:16px">
                 <el-alert type="info" :closable="false">
                     <div>收藏夹: +{{ importPreview.summary.likeAdded }} 道</div>
@@ -107,11 +119,12 @@
                     <div>标记: +{{ importPreview.summary.markAdded }} 道</div>
                     <div>学习记录: {{ importPreview.summary.recordsMerged }} 条</div>
                     <div>考试记录: +{{ importPreview.summary.examAdded }} 条</div>
+                    <div v-if="importPreview.summary.studySessionsMerged > 0">断点与续刷进度: {{ importPreview.summary.studySessionsMerged }} 项</div>
                 </el-alert>
             </div>
             <template #footer>
                 <el-button @click="importDialogVisible = false">取消</el-button>
-                <el-button type="primary" @click="parseImportCode" :disabled="!importCode.trim()">
+                <el-button type="primary" @click="parseImportCode" :disabled="importMode === 'code' ? !importCode.trim() : !importFile">
                     解析数据
                 </el-button>
                 <el-button type="success" @click="confirmImport" :disabled="!importPreview">
@@ -125,7 +138,10 @@
 <script>
 import { useQuestionStore } from '@/stores/question';
 import { ElMessage } from 'element-plus';
-import { encodeAllData, decodeAllData, collectViewedStates, mergeAllData, restoreViewedStates } from '@/utils/favoritesSync';
+import {
+    encodeAllData, decodeAllData, collectViewedStates, mergeAllData, restoreViewedStates,
+    collectStudyStates, restoreStudyStates, allDataToJsonFile, parseAllDataFile
+} from '@/utils/favoritesSync';
 import { isStatsEnabled, setStatsEnabled } from '@/utils/wrongStats';
 import { probeChromeDecisions, askDecisionsChrome } from '@/utils/jev';
 import { getWebMcpStatus, runWebMcpSelfTest } from '@/utils/webmcp';
@@ -139,7 +155,9 @@ export default {
             exportDialogVisible: false,
             exportCode: '',
             importDialogVisible: false,
+            importMode: 'code',
             importCode: '',
+            importFile: null,
             importPreview: null,
             isSyncHighlight: false,
             statsEnabled: isStatsEnabled(),
@@ -241,16 +259,30 @@ export default {
             this.exportCode = '';
             this.exportDialogVisible = true;
         },
-        generateExportCode() {
-            const payload = {
+        buildExportPayload() {
+            return {
                 wrongQuestions: this.store.wrongQuestions,
                 likeList: this.store.likeList,
                 markList: this.store.markList,
                 userRecords: this.store.userRecords,
                 examHistory: this.store.examHistory,
-                viewedStates: collectViewedStates()
+                viewedStates: collectViewedStates(),
+                studyStates: collectStudyStates()
             };
-            this.exportCode = encodeAllData(payload);
+        },
+        generateExportCode() {
+            this.exportCode = encodeAllData(this.buildExportPayload());
+        },
+        downloadAllBackup() {
+            const { blob, filename } = allDataToJsonFile(this.buildExportPayload());
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         },
         copyCode() {
             navigator.clipboard.writeText(this.exportCode).then(() => {
@@ -266,20 +298,33 @@ export default {
             });
         },
         showImportDialog() {
+            this.importMode = 'code';
             this.importCode = '';
+            this.importFile = null;
             this.importPreview = null;
             this.importDialogVisible = true;
         },
-        parseImportCode() {
+        handleBackupFileChange(file) {
+            this.importFile = file.raw;
+            this.importPreview = null;
+        },
+        clearBackupFile() {
+            this.importFile = null;
+            this.importPreview = null;
+        },
+        async parseImportCode() {
             try {
-                const decoded = decodeAllData(this.importCode.trim());
+                const decoded = this.importMode === 'file'
+                    ? await parseAllDataFile(this.importFile)
+                    : decodeAllData(this.importCode.trim());
                 const existing = {
                     wrongQuestions: this.store.wrongQuestions,
                     likeList: this.store.likeList,
                     markList: this.store.markList,
                     userRecords: this.store.userRecords,
                     examHistory: this.store.examHistory,
-                    viewedStates: collectViewedStates()
+                    viewedStates: collectViewedStates(),
+                    studyStates: collectStudyStates()
                 };
                 const { merged, summary } = mergeAllData(existing, decoded.data);
                 this.importPreview = { merged, summary };
@@ -296,6 +341,7 @@ export default {
             this.store.userRecords = merged.userRecords;
             this.store.examHistory = merged.examHistory;
             restoreViewedStates(merged.viewedStates);
+            restoreStudyStates(merged.studyStates);
             ElMessage.success('数据导入成功，请刷新页面以生效');
             this.importDialogVisible = false;
             this.importPreview = null;

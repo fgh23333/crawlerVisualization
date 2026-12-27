@@ -8,6 +8,11 @@ import {
   decodeAllData,
   collectViewedStates,
   restoreViewedStates,
+  collectStudyStates,
+  restoreStudyStates,
+  mergeStudyStates,
+  allDataToJsonFile,
+  parseAllDataFile,
   mergeAllData,
   mergeExamHistory,
 } from '../src/utils/favoritesSync'
@@ -243,5 +248,93 @@ describe('mergeExamHistory 考试历史合并', () => {
     const { merged, summary } = mergeAllData(existing, incoming)
     expect(merged.examHistory.map((x) => x.ts)).toEqual([2000, 1000])
     expect(summary.examAdded).toBe(1)
+  })
+})
+
+describe('跨设备保留 subject 与 #32 断点续刷同步', () => {
+  it('mergeAllData 重叠 userRecords 保留 subject（winner 缺失时回退另一端）', () => {
+    const existing = {
+      wrongQuestions: [], likeList: [], markList: [], viewedStates: {},
+      userRecords: {
+        a: { questionId: 'a', attempted: 5, errorCount: 1, mastery: 0.8, subject: 'Marx' },
+        b: { questionId: 'b', attempted: 2, errorCount: 0, subject: 'CMH' },
+      },
+    }
+    const incoming = {
+      wrongQuestions: [], likeList: [], markList: [], viewedStates: {},
+      userRecords: {
+        a: { questionId: 'a', attempted: 3, errorCount: 2, mastery: 0.4 },
+        b: { questionId: 'b', attempted: 6, errorCount: 1, mastery: 0.5 },
+      },
+    }
+    const { merged } = mergeAllData(existing, incoming)
+    expect(merged.userRecords.a.subject).toBe('Marx')
+    expect(merged.userRecords.b.subject).toBe('CMH')
+  })
+
+  it('collectStudyStates / restoreStudyStates 与 mergeStudyStates 合并最近记录、练习会话与模拟卷快照', () => {
+    localStorage.setItem('study_recent_v1', JSON.stringify([
+      { route: '/newHome/subject/Marx', anchorSeq: 12, updatedAt: 1000 },
+    ]))
+    localStorage.setItem('session_Marx_subject', JSON.stringify({
+      schemaVersion: 2,
+      anchorId: 'q12',
+      anchorSeq: 12,
+      practiceAnswers: { q1: 'A' },
+      practiceResults: { q1: { isCorrect: true, userAnswer: 'A' } },
+      ts: 1000,
+    }))
+    localStorage.setItem('exam_snapshot', JSON.stringify({ lesson: 'Marx', savedAt: 500 }))
+
+    const existingStates = collectStudyStates()
+    const incomingStates = {
+      study_recent_v1: [
+        { route: '/newHome/subject/Marx', anchorSeq: 30, updatedAt: 2000 },
+        { route: '/newHome/singleChoice/CMH', anchorSeq: 5, updatedAt: 1500 },
+      ],
+      session_Marx_subject: {
+        schemaVersion: 2,
+        anchorId: 'q30',
+        anchorSeq: 30,
+        practiceAnswers: { q2: 'B' },
+        practiceResults: { q2: { isCorrect: false, userAnswer: 'B' } },
+        ts: 2000,
+      },
+      exam_snapshot: { lesson: 'CMH', savedAt: 1800 },
+    }
+
+    const { merged, summary } = mergeAllData(
+      { wrongQuestions: [], likeList: [], markList: [], userRecords: {}, viewedStates: {}, studyStates: existingStates },
+      { wrongQuestions: [], likeList: [], markList: [], userRecords: {}, viewedStates: {}, studyStates: incomingStates }
+    )
+    expect(summary.studySessionsMerged).toBe(3)
+    expect(merged.studyStates.study_recent_v1.map(x => x.route)).toEqual([
+      '/newHome/subject/Marx',
+      '/newHome/singleChoice/CMH',
+    ])
+    expect(merged.studyStates.study_recent_v1[0].anchorSeq).toBe(30)
+    expect(merged.studyStates.session_Marx_subject.practiceAnswers).toEqual({ q1: 'A', q2: 'B' })
+    expect(merged.studyStates.session_Marx_subject.anchorSeq).toBe(30)
+    expect(merged.studyStates.exam_snapshot.lesson).toBe('CMH')
+
+    localStorage.clear()
+    restoreStudyStates(merged.studyStates)
+    expect(JSON.parse(localStorage.getItem('session_Marx_subject')).practiceAnswers).toEqual({ q1: 'A', q2: 'B' })
+  })
+
+  it('allDataToJsonFile / parseAllDataFile 往返解析', async () => {
+    const payload = {
+      wrongQuestions: [],
+      likeList: [q('z1')],
+      markList: [],
+      userRecords: {},
+      viewedStates: {},
+      studyStates: { study_recent_v1: [{ route: '/newHome/subject/Marx', updatedAt: 10 }] },
+    }
+    const { blob, filename } = allDataToJsonFile(payload)
+    expect(filename).toMatch(/^political_exam_backup_\d{4}-\d{2}-\d{2}\.json$/)
+    const parsed = await parseAllDataFile(blob)
+    expect(parsed.data.likeList).toHaveLength(1)
+    expect(parsed.data.studyStates.study_recent_v1).toHaveLength(1)
   })
 })

@@ -177,7 +177,7 @@
       <template v-else>
         <div
           class="questionCover"
-          v-for="(item, i) in showList"
+          v-for="(item, i) in visibleList"
           :key="item.id ?? i"
           :id="'qcard-' + i"
           :class="{ 'is-resume-target': resumeHighlightId !== null && String(item.id) === String(resumeHighlightId) }"
@@ -205,7 +205,14 @@
             @submit-practice="val => submitPractice(i, val)"
             @ask-ai="askAI(item, i)" />
         </div>
-        <div class="bottomAlert" v-if="showList.length !== 0">--- 已经到底啦 ---</div>
+        <div v-if="hasMoreQuestions" ref="loadMoreSentinel" class="load-more-bar">
+          <span class="load-more-info">已显示 {{ visibleList.length }} / {{ showList.length }} 题（向下滚动自动加载）</span>
+          <div class="load-more-actions">
+            <el-button size="small" plain type="primary" @click="loadMoreBatch">继续加载 {{ Math.min(batchSize, remainingCount) }} 题</el-button>
+            <el-button size="small" text @click="loadAllQuestions">全部显示（{{ showList.length }} 题）</el-button>
+          </div>
+        </div>
+        <div class="bottomAlert" v-else-if="showList.length !== 0">--- 已经到底啦 ---</div>
       </template>
     </div>
   </div>
@@ -271,6 +278,9 @@ export default {
       singleViewMode: false,
       currentCardIdx: 0,
       jumpPageInput: '',
+      batchSize: 50,
+      renderLimit: 50,
+      _loadMoreObserver: null,
       practiceAnswers: {},  // { [String(question.id)]: answer }
       practiceResults: {},  // { [String(question.id)]: { isCorrect, userAnswer } }
       answerFilter: '',  // 背题模式：按标准答案筛选（'正确'/'错误'/选项字母），空为不过滤
@@ -420,6 +430,15 @@ export default {
     showResumeBar() {
       return this.restoredAnchorSeq > 1 || this.showJumpUnseen || this.sessionAnsweredCount > 0
     },
+    visibleList() {
+      return this.showList.slice(0, this.renderLimit);
+    },
+    hasMoreQuestions() {
+      return !this.singleViewMode && this.renderLimit < this.showList.length;
+    },
+    remainingCount() {
+      return Math.max(0, this.showList.length - this.renderLimit);
+    },
     // 逐题模式当前题号（安全夹紧到有效范围）
     activeSingleIndex() {
       return clampQuestionIndex(this.currentCardIdx, this.showList.length);
@@ -477,6 +496,7 @@ export default {
     if (this._scrollThrottleTimer) clearTimeout(this._scrollThrottleTimer);
     if (this._suppressScrollSaveTimer) clearTimeout(this._suppressScrollSaveTimer);
     if (this._highlightTimer) clearTimeout(this._highlightTimer);
+    this.teardownLoadMoreObserver();
     this.aiStore.abortTask();  // 离开页面前中断进行中的剖析任务
     this.saveSession();
   },
@@ -681,6 +701,7 @@ export default {
       this.practiceAnswers = {};
       this.practiceResults = {};
       this.showList = [...this.list];
+      this.renderLimit = this.batchSize;
       // 切换题库时中止旧任务并清空剖析状态
       this.aiStore.abortTask();
       this.aiAnalyses = {};
@@ -694,6 +715,7 @@ export default {
       if (!hasSession) {
         this.$nextTick(() => {
           this._restoringSession = false;
+          this.setupLoadMoreObserver();
         });
       }
     },
@@ -712,11 +734,15 @@ export default {
         if (this.singleViewMode || this._restoringSession || this._suppressScrollSave || this.loading || !this.showList.length) return;
         const container = findScrollContainer(this.$el);
         const scrollTop = getContainerScrollTop(container);
-        const topIdx = getTopVisibleIndex(this.showList.length, 'qcard-', container);
+        const renderedCount = Math.min(this.showList.length, this.renderLimit);
+        const topIdx = getTopVisibleIndex(renderedCount, 'qcard-', container);
         if (topIdx >= 0 && this.showList[topIdx]) {
           this.anchorId = String(this.showList[topIdx].id);
           this.anchorSeq = topIdx + 1;
           this.currentIndex = topIdx;
+        }
+        if (this.hasMoreQuestions && topIdx >= Math.max(0, renderedCount - 6)) {
+          this.loadMoreBatch();
         }
         if (topIdx > 0 || scrollTop > 80) {
           this.hasInteracted = true;
@@ -823,7 +849,7 @@ export default {
             this.anchorSeq = idx + 1;
           }
         } else {
-          const topIdx = getTopVisibleIndex(this.showList.length, 'qcard-', container);
+          const topIdx = getTopVisibleIndex(Math.min(this.showList.length, this.renderLimit), 'qcard-', container);
           if (topIdx >= 0 && this.showList[topIdx]) {
             this.anchorId = String(this.showList[topIdx].id);
             this.anchorSeq = topIdx + 1;
@@ -897,7 +923,7 @@ export default {
     },
     buildFilteredList() {
       if (this.onSearch && this.searchWord) {
-        let found = searchQuestions(this.list, this.searchWord);
+        let found = searchQuestions(this.list, this.searchWord, { knowledge: this.knowledge });
         found = this.answerFilter ? filterByAnswer(found, this.answerFilter, this.type) : found;
         found = filterByKnowledge(found, this.knowledge, this.knowledgeFilter);
         found = filterByProgress(found, this.progressFilter, this.store.userRecords, this.practiceResults);
@@ -947,6 +973,7 @@ export default {
 
       // 一次性重建列表并恢复已看答案标记（仅 showAllAnswers === true 时强制全显，避免 false 抹掉单题已看）
       this.showList = this.buildFilteredList();
+      this.renderLimit = this.batchSize;
       this.initShowAnswers();
       if (s.showAllAnswers === true) {
         this.showAnswers = this.showList.map(() => true);
@@ -955,6 +982,7 @@ export default {
       this.$nextTick(() => {
         this._restoringSession = false;
         this.restoreScrollPosition(s);
+        this.setupLoadMoreObserver();
       });
       return true;
     },
@@ -985,10 +1013,7 @@ export default {
       }, 450);
 
       if (targetIdx > 0) {
-        const el = document.getElementById('qcard-' + targetIdx);
-        if (el && typeof el.scrollIntoView === 'function') {
-          el.scrollIntoView({ behavior: 'auto', block: 'start' });
-        }
+        this.ensureRenderedThrough(targetIdx);
         const targetItem = this.showList[targetIdx];
         this.currentIndex = targetIdx;
         this.restoredAnchorSeq = targetIdx + 1;
@@ -996,6 +1021,12 @@ export default {
         this.anchorSeq = targetIdx + 1;
         this.hasInteracted = true;
         if (targetItem) this.highlightResumeCard(targetItem.id);
+        this.$nextTick(() => {
+          const el = document.getElementById('qcard-' + targetIdx);
+          if (el && typeof el.scrollIntoView === 'function') {
+            el.scrollIntoView({ behavior: 'auto', block: 'start' });
+          }
+        });
       } else if (Number(s.scrollTop) > 40) {
         setContainerScrollTop(container, Number(s.scrollTop));
       } else {
@@ -1113,6 +1144,7 @@ export default {
       } else {
         this.$nextTick(() => {
           if (this.showList.length) this.goToQuestion(this.activeSingleIndex);
+          this.setupLoadMoreObserver();
         });
       }
       this.hasInteracted = true;
@@ -1201,12 +1233,54 @@ export default {
         }
       }
     },
+    ensureRenderedThrough(index) {
+      if (!this.showList.length) return;
+      const needed = Math.min(this.showList.length, Math.max(this.batchSize, index + 11));
+      if (needed > this.renderLimit) {
+        this.renderLimit = needed;
+      }
+    },
+    loadMoreBatch() {
+      if (!this.hasMoreQuestions) return;
+      this.renderLimit = Math.min(this.showList.length, this.renderLimit + this.batchSize);
+      this.$nextTick(() => this.setupLoadMoreObserver());
+    },
+    loadAllQuestions() {
+      this.renderLimit = this.showList.length;
+      this.teardownLoadMoreObserver();
+    },
+    teardownLoadMoreObserver() {
+      if (this._loadMoreObserver) {
+        this._loadMoreObserver.disconnect();
+        this._loadMoreObserver = null;
+      }
+    },
+    setupLoadMoreObserver() {
+      this.teardownLoadMoreObserver();
+      if (!this.hasMoreQuestions || typeof IntersectionObserver === 'undefined') return;
+      const el = this.$refs.loadMoreSentinel;
+      if (!el) return;
+      const root = findScrollContainer(this.$el);
+      this._loadMoreObserver = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            this.loadMoreBatch();
+          }
+        },
+        {
+          root: root && root !== document.documentElement && root !== document.body ? root : null,
+          rootMargin: '400px 0px'
+        }
+      );
+      this._loadMoreObserver.observe(el);
+    },
     // 因为题卡有scroll-margin-top，滚动定位后当前题 top 会停在 ~16px，用 top 判断会偏到上一题。
     getTopIndex() {
-      return getTopVisibleIndex(this.showList.length, 'qcard-', findScrollContainer(this.$el));
+      return getTopVisibleIndex(Math.min(this.showList.length, this.renderLimit), 'qcard-', findScrollContainer(this.$el));
     },
     goToQuestion(index) {
       const clamped = Math.max(0, Math.min(index, this.showList.length - 1));
+      this.ensureRenderedThrough(clamped);
       this.currentIndex = clamped;
       if (this.showList[clamped]) {
         this.anchorId = String(this.showList[clamped].id);
@@ -1226,7 +1300,9 @@ export default {
     },
     updateShowList() {
       this.showList = this.buildFilteredList();
+      this.renderLimit = this.batchSize;
       this.initShowAnswers();
+      this.$nextTick(() => this.setupLoadMoreObserver());
     },
     // 加载知识点标签：仅思政九科列表页
     async loadKnowledgeFor(lesson) {
@@ -1420,9 +1496,11 @@ export default {
     search() {
       this.onSearch = this.searchWord !== ""
       this.showList = this.buildFilteredList()
+      this.renderLimit = this.batchSize
       this.initShowAnswers()
       this.currentIndex = -1
       this.currentCardIdx = 0
+      this.$nextTick(() => this.setupLoadMoreObserver())
       this.debouncedSaveSession()
     }
   }
@@ -1857,6 +1935,35 @@ export default {
       .single-hotkey-tip {
         display: none;
       }
+    }
+  }
+
+  .load-more-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    margin: 14px 34px 20px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: var(--el-fill-color-light, #f4f4f8);
+    border: 1px solid var(--el-border-color-light, #e5e7eb);
+
+    .load-more-info {
+      font-size: 13px;
+      color: var(--el-text-color-secondary, #6b7280);
+    }
+
+    .load-more-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    @media (max-width: 767px) {
+      margin: 12px;
+      padding: 10px 12px;
     }
   }
 }

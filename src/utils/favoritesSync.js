@@ -183,6 +183,117 @@ export function mergeExamHistory(existingList = [], incomingList = []) {
 }
 
 /**
+ * 收集与恢复 #32 断点续刷、做题记录及未完成模拟卷快照
+ * @returns {Object}
+ */
+export function collectStudyStates() {
+  const states = {}
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i)
+    if (key && (key === 'study_recent_v1' || key === 'exam_snapshot' || key.startsWith('session_'))) {
+      try {
+        states[key] = JSON.parse(localStorage.getItem(key))
+      } catch (e) {
+        states[key] = localStorage.getItem(key)
+      }
+    }
+  }
+  return states
+}
+
+export function restoreStudyStates(states) {
+  for (const [key, value] of Object.entries(states || {})) {
+    try {
+      localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value))
+    } catch { /* 存储满时静默降级 */ }
+  }
+}
+
+function mergeRecentStudies(existingArr = [], incomingArr = []) {
+  const byRoute = new Map()
+  for (const item of [...(Array.isArray(existingArr) ? existingArr : []), ...(Array.isArray(incomingArr) ? incomingArr : [])]) {
+    if (!item || !item.route) continue
+    const prev = byRoute.get(item.route)
+    if (!prev || (Number(item.updatedAt) || 0) >= (Number(prev.updatedAt) || 0)) {
+      byRoute.set(item.route, item)
+    }
+  }
+  return [...byRoute.values()]
+    .sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0))
+    .slice(0, 8)
+}
+
+function mergeSessionEntry(existingSess, incomingSess) {
+  if (!existingSess || typeof existingSess !== 'object') return incomingSess
+  if (!incomingSess || typeof incomingSess !== 'object') return existingSess
+  const existingTs = Number(existingSess.ts) || 0
+  const incomingTs = Number(incomingSess.ts) || 0
+  const newer = incomingTs >= existingTs ? incomingSess : existingSess
+  const older = incomingTs >= existingTs ? existingSess : incomingSess
+  return {
+    ...newer,
+    practiceAnswers: { ...(older.practiceAnswers || {}), ...(newer.practiceAnswers || {}) },
+    practiceResults: { ...(older.practiceResults || {}), ...(newer.practiceResults || {}) },
+    ts: Math.max(existingTs, incomingTs)
+  }
+}
+
+export function mergeStudyStates(existing = {}, incoming = {}) {
+  const merged = { ...(existing || {}) }
+  for (const [key, val] of Object.entries(incoming || {})) {
+    if (key === 'study_recent_v1') {
+      merged[key] = mergeRecentStudies(merged[key], val)
+    } else if (key === 'exam_snapshot') {
+      const prev = merged[key]
+      if (!prev || (Number(val?.savedAt) || 0) >= (Number(prev?.savedAt) || 0)) {
+        merged[key] = val
+      }
+    } else if (key.startsWith('session_')) {
+      merged[key] = mergeSessionEntry(merged[key], val)
+    } else {
+      merged[key] = val
+    }
+  }
+  return merged
+}
+
+/**
+ * 将全量数据导出为 JSON 备份文件（适合记录较多时替代文本同步码）
+ */
+export function allDataToJsonFile(payload) {
+  const envelope = {
+    v: 2,
+    app: 'political_exam',
+    ts: Date.now(),
+    data: payload
+  }
+  const json = JSON.stringify(envelope, null, 2)
+  const blob = new Blob([json], { type: 'application/json' })
+  const date = new Date().toISOString().slice(0, 10)
+  return { blob, filename: `political_exam_backup_${date}.json` }
+}
+
+/**
+ * 解析全量备份 JSON 文件（兼容同步码文本或 v2 JSON 对象）
+ */
+export async function parseAllDataFile(fileOrText) {
+  const text = (typeof fileOrText === 'string' ? fileOrText : await fileOrText.text()).trim()
+  try {
+    const parsed = JSON.parse(text)
+    if (parsed && parsed.v === 2 && parsed.data) {
+      return { ts: parsed.ts || Date.now(), data: parsed.data }
+    }
+    if (parsed && (parsed.userRecords || parsed.wrongQuestions || parsed.likeList)) {
+      return { ts: parsed.ts || Date.now(), data: parsed }
+    }
+  } catch {
+    // 非 JSON 则按同步码文本尝试解码
+    return decodeAllData(text)
+  }
+  throw new Error('备份文件格式不正确')
+}
+
+/**
  * 合并全量数据
  * @param {Object} existing - 当前数据
  * @param {Object} incoming - 导入的数据
@@ -195,11 +306,12 @@ export function mergeAllData(existing, incoming) {
     markList: mergeFavorites(existing.markList || [], incoming.markList || []).merged,
     userRecords: { ...(existing.userRecords || {}) },
     viewedStates: { ...(existing.viewedStates || {}) },
-    examHistory: mergeExamHistory(existing.examHistory || [], incoming.examHistory || [])
+    examHistory: mergeExamHistory(existing.examHistory || [], incoming.examHistory || []),
+    studyStates: mergeStudyStates(existing.studyStates || {}, incoming.studyStates || {})
   }
 
   // 合并 userRecords：计数器保留更大的 attempted 和 errorCount；
-  // 引擎字段（mastery/lastAttemptAt/dueAt/reviewStage）随「练习更多的一端」整体携带
+  // 引擎字段（mastery/lastAttemptAt/dueAt/reviewStage）与 subject 随「练习更多的一端」整体携带
   for (const [qid, rec] of Object.entries(incoming.userRecords || {})) {
     const existingRec = merged.userRecords[qid]
     if (!existingRec) {
@@ -218,10 +330,14 @@ export function mergeAllData(existing, incoming) {
       const winner = (rec.attempted || 0) !== (existingRec.attempted || 0)
         ? ((rec.attempted || 0) > (existingRec.attempted || 0) ? rec : existingRec)
         : ((rec.errorCount || 0) >= (existingRec.errorCount || 0) ? rec : existingRec)
-      for (const field of ['mastery', 'lastAttemptAt', 'dueAt', 'reviewStage']) {
+      for (const field of ['mastery', 'lastAttemptAt', 'dueAt', 'reviewStage', 'subject']) {
         if (winner[field] !== undefined && winner[field] !== null) {
           merged.userRecords[qid][field] = winner[field]
         }
+      }
+      if (!merged.userRecords[qid].subject) {
+        const fallbackSubject = existingRec.subject || rec.subject
+        if (fallbackSubject) merged.userRecords[qid].subject = fallbackSubject
       }
     }
   }
@@ -235,6 +351,7 @@ export function mergeAllData(existing, incoming) {
     markAdded: merged.markList.length - (existing.markList || []).length,
     recordsMerged: Object.keys(incoming.userRecords || {}).length,
     statesMerged: Object.keys(incoming.viewedStates || {}).length,
+    studySessionsMerged: Object.keys(incoming.studyStates || {}).length,
     examAdded: merged.examHistory.length - (existing.examHistory || []).length
   }
 

@@ -5,6 +5,7 @@ import {
   formatShanghaiTime,
   buildListIndex,
   parseBankCacheKey,
+  parseBankCachePath,
   buildBankIndexFromCache,
   mergeBankMeta,
   collectMissingSubjects,
@@ -95,6 +96,46 @@ describe('题库缓存键解析与扫描', () => {
     const seen = []
     await buildBankIndexFromCache((done, total) => seen.push([done, total]))
     expect(seen).toEqual([[1, 2], [2, 2]])
+  })
+
+  it('parseBankCachePath 解析 Cache API 路径且校验九科编码', () => {
+    expect(parseBankCachePath('https://qb-cache.local/rewrite/Marx_subject.json')).toEqual({ lesson: 'Marx', type: 'subject' })
+    expect(parseBankCachePath('/rewrite/CMH_singleChoice.json')).toEqual({ lesson: 'CMH', type: 'singleChoice' })
+    expect(parseBankCachePath('https://qb-cache.local/cura/Marx_1.json')).toBeNull()
+    expect(parseBankCachePath('https://qb-cache.local/rewrite/Unknown_subject.json')).toBeNull()
+  })
+
+  it('buildBankIndexFromCache 扫描 Cache API 题库并聚合', async () => {
+    const entries = new Map([
+      ['https://qb-cache.local/rewrite/Marx_subject.json', JSON.stringify([
+        { id: 'c_1', questionStem: 'CacheAPI 题', option: ['A', 'B', 'C', 'D'], answer: 'B' },
+      ])],
+    ])
+    const prevCaches = globalThis.caches
+    globalThis.caches = {
+      async open() {
+        return {
+          async keys() { return [...entries.keys()].map(url => ({ url })) },
+          async match(req) {
+            const raw = entries.get(req.url)
+            return raw ? { json: async () => JSON.parse(raw) } : undefined
+          },
+        }
+      },
+    }
+    try {
+      const { index, files } = await buildBankIndexFromCache()
+      expect(files).toBe(1)
+      expect(index.get('c_1')).toEqual({
+        stem: 'CacheAPI 题',
+        subject: 'Marx',
+        type: '单选',
+        answer: 'B',
+        option: ['A', 'B', 'C', 'D'],
+      })
+    } finally {
+      globalThis.caches = prevCaches
+    }
   })
 
   it('mergeBankMeta 合并题库元数据且保留已有非空题干与答案', () => {

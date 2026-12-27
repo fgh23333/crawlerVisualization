@@ -79,4 +79,23 @@ describe('searchQuestions 搜索', () => {
     expect(similarQuery({ questionStem: '长'.repeat(100) })).toHaveLength(40)
     expect(similarQuery(null)).toBe('')
   })
+  it('挂载知识点标签后可通过章节概念搜到题干未含该词的题目，并支持空格多词', () => {
+    const bank = [
+      { id: 'k1', questionStem: '资本家剥削雇佣工人的秘密在于无偿占有', option: ['绝对值', '相对值'], answer: 'A' },
+      { id: 'k2', questionStem: '关于历史观的表述', option: ['社会存在', '社会意识'], answer: 'A' },
+    ]
+    const knowledge = {
+      subject: 'Marx',
+      tags: [
+        { key: 'surplus', name: '剩余价值与资本', desc: '剩余价值生产、工资、资本积累' },
+        { key: 'history', name: '历史唯物主义', desc: '社会存在意识、人民群众' },
+      ],
+      map: { k1: ['surplus'], k2: ['history'] },
+    }
+    expect(searchQuestions(bank, '剩余价值', { knowledge }).map(q => q.id)).toEqual(['k1'])
+    expect(searchQuestions(bank, '人民群众 历史', { knowledge }).map(q => q.id)).toEqual(['k2'])
+    expect(searchQuestions(bank, '无偿占有 剩余价值', { knowledge }).map(q => q.id)).toEqual(['k1'])
+    // 不污染原题目对象
+    expect('knowledgeText' in bank[0]).toBe(false)
+  })
 })

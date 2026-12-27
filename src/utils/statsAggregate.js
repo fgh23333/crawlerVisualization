@@ -108,6 +108,7 @@ export function buildListIndex(lists = []) {
 
 const BANK_KEY_PREFIX = 'qb__rewrite_'
 const BANK_KEY_SUFFIX = '_json'
+const BANK_CACHE_NAME = 'qb-bank-cache-v1'
 
 /** 列出 localStorage 里所有题库缓存键（qb__rewrite_<lesson>_<type>_json） */
 export function listBankCacheKeys() {
@@ -131,42 +132,84 @@ export function parseBankCacheKey(key) {
   return { lesson, type }
 }
 
+/** 解析 Cache API 请求路径（/rewrite/<lesson>_<type>.json）→ {lesson, type} */
+export function parseBankCachePath(urlOrPath) {
+  let pathname = String(urlOrPath || '')
+  try { pathname = new URL(pathname, 'https://qb-cache.local').pathname } catch { /* 按路径处理 */ }
+  const m = pathname.match(/\/rewrite\/([A-Za-z0-9]+)_([A-Za-z0-9]+)\.json$/)
+  if (!m || !SUBJECT_SET.has(m[1])) return null
+  return { lesson: m[1], type: m[2] }
+}
+
+function indexQuestions(index, data, lesson) {
+  if (!Array.isArray(data)) return
+  for (const q of data) {
+    if (!q || q.id === undefined || q.id === null) continue
+    const id = String(q.id)
+    if (index.has(id)) continue
+    index.set(id, {
+      stem: q.questionStem || '',
+      subject: lesson,
+      type: typeOfQuestion(q),
+      answer: q.answer || '',
+      option: Array.isArray(q.option) ? q.option : []
+    })
+  }
+}
+
 /**
- * 扫描本地题库缓存，把历史加载过的题目元数据并入索引（零网络）。
+ * 扫描本地题库缓存（优先 Cache API，兼顾旧版 localStorage），把历史加载过的题目元数据并入索引（零网络）。
  * 文件之间让出主线程（setTimeout 0），避免多文件解析卡 UI；
  * 损坏的缓存条目跳过不致命。onProgress(done, total) 可选进度回调。
  * @returns {Promise<{index: Map, files: number}>}
  */
 export async function buildBankIndexFromCache(onProgress) {
   const index = new Map()
-  const keys = listBankCacheKeys()
+  let cache = null
+  let cacheReqs = []
+  if (typeof caches !== 'undefined' && typeof caches.open === 'function') {
+    try {
+      cache = await caches.open(BANK_CACHE_NAME)
+      const allReqs = await cache.keys()
+      cacheReqs = allReqs.filter(req => parseBankCachePath(req?.url || req))
+    } catch {
+      cache = null
+      cacheReqs = []
+    }
+  }
+  const lsKeys = listBankCacheKeys()
+  const total = cacheReqs.length + lsKeys.length
   let done = 0
-  for (const key of keys) {
-    const meta = parseBankCacheKey(key)
-    if (meta) {
+
+  for (const req of cacheReqs) {
+    const meta = parseBankCachePath(req?.url || req)
+    if (meta && cache) {
       try {
-        const data = JSON.parse(localStorage.getItem(key))
-        if (Array.isArray(data)) {
-          for (const q of data) {
-            if (!q || q.id === undefined || q.id === null) continue
-            const id = String(q.id)
-            if (index.has(id)) continue
-            index.set(id, {
-              stem: q.questionStem || '',
-              subject: meta.lesson,
-              type: typeOfQuestion(q),
-              answer: q.answer || '',
-              option: Array.isArray(q.option) ? q.option : []
-            })
-          }
+        const res = await cache.match(req)
+        if (res) {
+          const data = await res.json()
+          indexQuestions(index, data, meta.lesson)
         }
       } catch { /* 缓存损坏，跳过该文件 */ }
     }
     done++
-    if (onProgress) onProgress(done, keys.length)
+    if (onProgress) onProgress(done, total)
     await new Promise(r => setTimeout(r, 0))
   }
-  return { index, files: keys.length }
+
+  for (const key of lsKeys) {
+    const meta = parseBankCacheKey(key)
+    if (meta) {
+      try {
+        const data = JSON.parse(localStorage.getItem(key))
+        indexQuestions(index, data, meta.lesson)
+      } catch { /* 缓存损坏，跳过该文件 */ }
+    }
+    done++
+    if (onProgress) onProgress(done, total)
+    await new Promise(r => setTimeout(r, 0))
+  }
+  return { index, files: total }
 }
 
 /**

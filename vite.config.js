@@ -16,6 +16,18 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vue-vendor': ['vue', 'vue-router', 'pinia', 'pinia-plugin-persistedstate'],
+          'element-plus': ['element-plus'],
+          'element-icons': ['@element-plus/icons-vue'],
+          'search-markdown': ['fuse.js', 'marked', 'lz-string'],
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       "/cdn-api": {
