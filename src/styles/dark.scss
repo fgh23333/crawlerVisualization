@@ -431,6 +431,44 @@ html.dark {
       color: #A78BFA;
     }
 
+    .drill-banner {
+      background: rgba(108, 93, 211, 0.14);
+      border-color: rgba(167, 139, 250, 0.28);
+      color: #D5D2EB;
+
+      &.is-has_wrong {
+        background: rgba(234, 88, 12, 0.14);
+        border-color: rgba(251, 146, 60, 0.35);
+        color: #FDBA74;
+      }
+
+      &.is-all_cleared {
+        background: rgba(22, 163, 74, 0.14);
+        border-color: rgba(74, 222, 128, 0.32);
+        color: #86EFAC;
+      }
+
+      .drill-stats {
+        strong {
+          color: #4ADE80;
+        }
+
+        strong.is-wrong {
+          color: #FB7185;
+        }
+      }
+
+      .drill-keep-note {
+        background: rgba(167, 139, 250, 0.14);
+        color: #B4A5F8;
+      }
+
+      .drill-history-chip {
+        background: rgba(167, 139, 250, 0.16);
+        color: #C4B5FD;
+      }
+    }
+
     .sync-section h4 {
       color: #E2E4EC;
     }
