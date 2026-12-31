@@ -7,11 +7,11 @@
                     <el-option v-for="item in options" :key="item.value" :label="item.label" :value="item.value">
                     </el-option>
                 </el-select>
-                <el-checkbox-group v-model="selectedTypes" size="small" class="typeSelector">
+                <el-checkbox-group v-model="selectedTypes" size="small" class="typeSelector" :disabled="drillActive">
                     <el-checkbox-button v-for="item in questionType" :key="item.value" :label="item.label">{{ item.value
                         }}</el-checkbox-button>
                 </el-checkbox-group>
-                <el-button type="danger" size="small" class="clearBtn" @click="clearList">清空当前列表</el-button>
+                <el-button type="danger" size="small" class="clearBtn" :disabled="drillActive" @click="clearList">清空当前列表</el-button>
                 <el-button type="primary" size="small" @click="showExportDialog">导出收藏</el-button>
                 <el-button type="success" size="small" @click="showImportDialog">导入收藏</el-button>
                 <el-button v-if="aiStore.isSupported" size="small" class="ai-summary-btn" @click="showAiDialog">AI 归纳</el-button>
@@ -19,14 +19,86 @@
         </div>
         <div class="wrong-toolbar" v-if="value === 'wrong'">
             <!-- 错题排序：错误次数降序为默认（错得最多的先攻克），可切换复习调度/最近收录 -->
-            <el-radio-group v-model="wrongSort" size="small">
+            <el-radio-group v-model="wrongSort" size="small" :disabled="drillActive">
                 <el-radio-button value="count">错误最多</el-radio-button>
                 <el-radio-button value="due">复习优先</el-radio-button>
                 <el-radio-button value="recent">最近收录</el-radio-button>
             </el-radio-group>
-            <span class="review-hint" v-if="wrongHint">{{ wrongHint }}</span>
+            <span class="review-hint" v-if="wrongHint && !drillActive">{{ wrongHint }}</span>
+            <el-button v-if="!drillActive" size="small" type="primary" plain class="drill-start-btn"
+                :disabled="filteredBaseWrongList.length === 0"
+                title="逐轮重刷做错的题，直到本轮全对；原错题记录完整保留"
+                @click="startRoundDrill">
+                多轮刷错题
+            </el-button>
+            <el-button v-else size="small" plain class="drill-exit-btn" @click="exitRoundDrill">
+                退出多轮
+            </el-button>
         </div>
-        <questionCard :subjectOptions="value" :favList="list" :selectedTypes="selectedTypes"></questionCard>
+
+        <!-- 多轮刷错题状态条 -->
+        <div v-if="value === 'wrong' && drillActive" class="drill-banner" :class="'is-' + drillProgress.outcome">
+            <div class="drill-main">
+                <span class="drill-round-badge">第 {{ drillProgress.round }} 轮</span>
+                <span class="drill-stats">
+                    本轮 {{ drillProgress.answered }}/{{ drillProgress.total }} 题
+                    <template v-if="drillProgress.answered > 0">
+                        · 对 <strong>{{ drillProgress.correct }}</strong>
+                        · 错 <strong class="is-wrong">{{ drillProgress.wrong }}</strong>
+                    </template>
+                </span>
+                <span class="drill-keep-note">错题本全部 {{ store.wrongQuestions.length }} 题完整保留</span>
+            </div>
+            <div v-if="drillState.history && drillState.history.length" class="drill-history">
+                <span v-for="h in drillState.history" :key="h.round" class="drill-history-chip">
+                    第{{ h.round }}轮：{{ h.correct }}对{{ h.wrong }}错
+                </span>
+            </div>
+            <div v-if="drillProgress.outcome === 'has_wrong'" class="drill-outcome">
+                <span>第 {{ drillProgress.round }} 轮已完成，仍有 <strong>{{ drillProgress.wrong }}</strong> 题做错。</span>
+                <el-button size="small" type="primary" @click="nextRoundDrill">
+                    进入第 {{ drillProgress.round + 1 }} 轮（重刷 {{ drillProgress.wrong }} 题）
+                </el-button>
+            </div>
+            <div v-else-if="drillProgress.outcome === 'all_cleared'" class="drill-outcome is-success">
+                <span>🎉 第 {{ drillProgress.round }} 轮 {{ drillProgress.total }} 题全部答对！原错题本全部 {{ store.wrongQuestions.length }} 题仍完整保留。</span>
+                <div class="drill-actions">
+                    <el-button size="small" type="primary" plain @click="startRoundDrill">再从第 1 轮刷</el-button>
+                    <el-button size="small" @click="exitRoundDrill">退出多轮</el-button>
+                </div>
+            </div>
+            <div v-else-if="drillProgress.wrong > 0" class="drill-outcome is-inline">
+                <el-button size="small" type="warning" plain @click="nextRoundDrill">
+                    提前进入第 {{ drillProgress.round + 1 }} 轮（重刷当前 {{ drillProgress.wrong }} 道错题）
+                </el-button>
+            </div>
+        </div>
+        <!-- 普通练习模式快捷引导：已产生错题时可直接把错题带入第 2 轮 -->
+        <div v-else-if="value === 'wrong' && normalModeWrongList.length > 0" class="drill-banner is-hint">
+            <div class="drill-main">
+                <span class="drill-stats">
+                    当前练习做错 <strong class="is-wrong">{{ normalModeWrongList.length }}</strong> 题，可只针对这些错题进入第 2 轮重刷
+                </span>
+                <span class="drill-keep-note">错题本全部 {{ store.wrongQuestions.length }} 题完整保留</span>
+            </div>
+            <div class="drill-actions">
+                <el-button size="small" type="primary" @click="startDrillFromNormalWrong">
+                    进入第 2 轮（重刷 {{ normalModeWrongList.length }} 题）
+                </el-button>
+            </div>
+        </div>
+
+        <questionCard
+            :subjectOptions="value"
+            :favList="list"
+            :selectedTypes="selectedTypes"
+            :drill-round-key="activeDrillRoundKey"
+            :drill-answers="activeDrillAnswers"
+            :drill-results="activeDrillResults"
+            @practice-submitted="onPracticeSubmitted"
+            @practice-state-sync="onNormalPracticeSync"
+            @drill-reset="onDrillReset"
+        ></questionCard>
 
         <!-- 导出对话框 -->
         <el-dialog v-model="exportDialogVisible" title="导出收藏" width="500px">
@@ -112,6 +184,19 @@ import { useAiStore } from '@/stores/ai';
 import { ElMessageBox, ElMessage } from 'element-plus';
 import { decodeFavorites, parseFavoritesFile } from '@/utils/favoritesSync';
 import { sortWrongByDue, sortWrongByCount, countDue } from '@/utils/mastery';
+import { getQuestionType } from '@/utils/questionType';
+import {
+    createDrillState,
+    recordDrillResult,
+    getDrillProgress,
+    advanceDrillRound,
+    getDrillRoundKey,
+    getNormalModeWrongQuestions,
+    mergeUniqueQuestions,
+    saveDrillState,
+    loadDrillState,
+    clearDrillState
+} from '@/utils/wrongRoundDrill';
 import { marked } from 'marked';
 import { buildFavoritesSummaryPrompt } from '@/utils/builtinAI';
 
@@ -150,6 +235,10 @@ export default {
                 {
                     value: 'favorites',
                     label: '我的收藏'
+                },
+                {
+                    value: 'marked',
+                    label: '我的标记'
                 }
             ],
             subjects: [
@@ -222,9 +311,18 @@ export default {
                 : 'count',
             // 60s 心跳时钟：只刷新「待复习」提示数字，不触碰列表顺序
             nowTs: Date.now(),
+            // 多轮刷错题会话状态（只操作当前轮次快照，不修改 store.wrongQuestions）
+            drillState: null,
+            // 普通练习模式下从 questionCard 同步来的作答结果，用于快捷启动第 2 轮
+            normalPracticeResults: {},
         }
     },
     created() {
+        const savedDrill = loadDrillState();
+        if (savedDrill && this.store.wrongQuestions.length > 0) {
+            this.drillState = savedDrill;
+            this.value = 'wrong';
+        }
         if (this.value === 'wrong') this.rebuildWrongSnapshot();
         this._nowTimer = setInterval(() => { this.nowTs = Date.now(); }, 60 * 1000);
     },
@@ -237,24 +335,62 @@ export default {
             try { localStorage.setItem('qb_wrong_sort', val) } catch { /* 存储不可用时仅本会话生效 */ }
             if (this.value === 'wrong') this.rebuildWrongSnapshot();
         },
-        // 清空错题本时同步清空快照；长度非 0 的变化不触发，避免练习中途重排
+        // 清空错题本时同步清空快照与多轮会话；长度非 0 的变化不触发，避免练习中途重排
         'store.wrongQuestions.length'(len) {
-            if (len === 0) this.wrongSnapshot = [];
+            if (len === 0) {
+                this.wrongSnapshot = [];
+                if (this.drillState) {
+                    this.drillState = null;
+                    clearDrillState();
+                }
+            }
         }
     },
     computed: {
+        drillActive() {
+            return Boolean(this.drillState && this.drillState.active);
+        },
+        drillProgress() {
+            return getDrillProgress(this.drillState);
+        },
+        activeDrillRoundKey() {
+            return this.value === 'wrong' && this.drillActive ? getDrillRoundKey(this.drillState) : '';
+        },
+        activeDrillAnswers() {
+            return this.value === 'wrong' && this.drillActive ? (this.drillState.answers || {}) : null;
+        },
+        activeDrillResults() {
+            return this.value === 'wrong' && this.drillActive ? (this.drillState.results || {}) : null;
+        },
+        baseWrongList() {
+            return this.wrongSnapshot || this.store.wrongQuestions;
+        },
+        filteredBaseWrongList() {
+            const types = Array.isArray(this.selectedTypes) ? this.selectedTypes : [];
+            if (!types.length) return this.baseWrongList;
+            return this.baseWrongList.filter(q => types.includes(getQuestionType(q)));
+        },
+        normalModeWrongList() {
+            if (this.drillActive) return [];
+            return getNormalModeWrongQuestions(this.filteredBaseWrongList, this.normalPracticeResults);
+        },
         list() {
             switch (this.value) {
                 case 'all':
-                    const combined = [...this.store.likeList, ...this.store.wrongQuestions];
-                    const unique = new Map();
-                    combined.forEach(item => unique.set(item.id, item));
-                    return Array.from(unique.values());
+                    return mergeUniqueQuestions(
+                        this.store.likeList,
+                        this.store.wrongQuestions,
+                        this.store.markList
+                    );
                 case 'favorites':
                     return this.store.likeList;
+                case 'marked':
+                    return this.store.markList;
                 case 'wrong':
-                    // 快照优先（冻结的到期置顶序）；未初始化时回退原始插入序
-                    return this.wrongSnapshot || this.store.wrongQuestions;
+                    // 多轮刷错题激活时使用本轮快照队列，绝不删改原错题本
+                    if (this.drillActive) return this.drillState.queue;
+                    // 快照优先（冻结的排序）；未初始化时回退原始插入序
+                    return this.baseWrongList;
                 default:
                     return [];
             }
@@ -297,8 +433,88 @@ export default {
                 this.wrongSnapshot = sortWrongByDue(list, this.store.userRecords);
             }
         },
+        // ── 多轮刷错题（只操作当前轮次快照，保留全部错题记录）──────────
+        startRoundDrill() {
+            this.rebuildWrongSnapshot();
+            const pool = this.filteredBaseWrongList;
+            if (!pool.length) {
+                ElMessage.warning('当前筛选条件下没有可刷的错题');
+                return;
+            }
+            const state = createDrillState(pool, { round: 1, initialTotal: pool.length });
+            this.drillState = state;
+            saveDrillState(state);
+            ElMessage.success(`已开启第 1 轮刷错题（共 ${state.queue.length} 题，原错题记录完整保留）`);
+        },
+        startDrillFromNormalWrong() {
+            const wrongItems = this.normalModeWrongList;
+            if (!wrongItems.length) return;
+            const totalBefore = this.filteredBaseWrongList.length;
+            const answeredBefore = this.filteredBaseWrongList.filter(q =>
+                Object.prototype.hasOwnProperty.call(this.normalPracticeResults, String(q.id))
+            ).length;
+            const correctBefore = Math.max(0, answeredBefore - wrongItems.length);
+            const state = createDrillState(wrongItems, {
+                round: 2,
+                initialTotal: totalBefore,
+                history: [{
+                    round: 1,
+                    total: totalBefore,
+                    answered: answeredBefore,
+                    correct: correctBefore,
+                    wrong: wrongItems.length
+                }]
+            });
+            this.drillState = state;
+            saveDrillState(state);
+            ElMessage.success(`已将 ${wrongItems.length} 道错题带入第 2 轮重刷`);
+        },
+        nextRoundDrill() {
+            if (!this.drillState) return;
+            const next = advanceDrillRound(this.drillState, { onlyWrong: true });
+            if (!next) {
+                ElMessage.success('本轮没有做错的题啦！');
+                return;
+            }
+            this.drillState = next;
+            saveDrillState(next);
+            ElMessage.success(`进入第 ${next.round} 轮，仅重刷上一轮做错的 ${next.queue.length} 题`);
+        },
+        exitRoundDrill() {
+            this.drillState = null;
+            clearDrillState();
+            this.rebuildWrongSnapshot();
+            ElMessage.info('已退出多轮刷错题，全部错题已完整保留');
+        },
+        onPracticeSubmitted(payload) {
+            if (!payload || !payload.question) return;
+            if (this.drillActive && this.value === 'wrong') {
+                const updated = recordDrillResult(
+                    this.drillState,
+                    payload.question.id,
+                    payload.isCorrect,
+                    payload.userAnswer
+                );
+                this.drillState = updated;
+                saveDrillState(updated);
+            }
+        },
+        onNormalPracticeSync(resultsMap) {
+            this.normalPracticeResults = resultsMap && typeof resultsMap === 'object'
+                ? { ...resultsMap }
+                : {};
+        },
+        onDrillReset() {
+            if (!this.drillState) return;
+            const reset = { ...this.drillState, answers: {}, results: {} };
+            this.drillState = reset;
+            saveDrillState(reset);
+        },
         clearList() {
-            ElMessageBox.confirm('此操作将清空当前列表, 是否继续?', '提示', {
+            const confirmMsg = this.value === 'all'
+                ? '此操作将清空全部（收藏、错题、标记）, 是否继续?'
+                : '此操作将清空当前列表, 是否继续?';
+            ElMessageBox.confirm(confirmMsg, '提示', {
                 confirmButtonText: '确定',
                 cancelButtonText: '取消',
                 type: 'warning'
@@ -306,12 +522,20 @@ export default {
                 if (this.value === 'favorites') {
                     this.store.clearLikeList();
                     ElMessage({ type: 'success', message: '收藏夹已清空!' });
+                } else if (this.value === 'marked') {
+                    this.store.clearMarkList();
+                    ElMessage({ type: 'success', message: '标记列表已清空!' });
                 } else if (this.value === 'wrong') {
                     this.store.clearWrongQuestions();
+                    this.drillState = null;
+                    clearDrillState();
                     ElMessage({ type: 'success', message: '错题本已清空!' });
                 } else if (this.value === 'all') {
                     this.store.clearLikeList();
                     this.store.clearWrongQuestions();
+                    this.store.clearMarkList();
+                    this.drillState = null;
+                    clearDrillState();
                     ElMessage({ type: 'success', message: '所有列表已清空!' });
                 }
             }).catch(() => {
@@ -561,7 +785,7 @@ export default {
         }
     }
 
-    // 错题排序工具行：排序 radio 组 + 当前排序说明
+    // 错题排序工具行：排序 radio 组 + 当前排序说明 + 多轮刷错题入口
     .wrong-toolbar {
         margin: 0 34px 10px;
         display: flex;
@@ -571,6 +795,115 @@ export default {
 
         .review-hint {
             margin: 0;
+        }
+
+        .drill-start-btn,
+        .drill-exit-btn {
+            font-weight: 600;
+        }
+    }
+
+    // 多轮刷错题状态条
+    .drill-banner {
+        margin: 0 34px 10px;
+        padding: 10px 14px;
+        border-radius: 12px;
+        background: #f4f2ff;
+        border: 1px solid #dfd8fb;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-size: 13.5px;
+        color: #463d73;
+
+        &.is-has_wrong {
+            background: #fff7ed;
+            border-color: #fed7aa;
+            color: #9a3412;
+        }
+
+        &.is-all_cleared {
+            background: #f0fdf4;
+            border-color: #bbf7d0;
+            color: #166534;
+        }
+
+        &.is-hint {
+            flex-direction: row;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+        }
+
+        .drill-main {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .drill-round-badge {
+            display: inline-block;
+            padding: 2px 10px;
+            border-radius: 999px;
+            background: #6C5DD3;
+            color: #fff;
+            font-size: 12px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .drill-stats {
+            strong {
+                color: #16a34a;
+            }
+
+            strong.is-wrong {
+                color: #e11d48;
+            }
+        }
+
+        .drill-keep-note {
+            font-size: 12px;
+            color: #7c759e;
+            background: rgba(108, 93, 211, 0.08);
+            padding: 2px 8px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+
+        .drill-history {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .drill-history-chip {
+            font-size: 12px;
+            padding: 2px 8px;
+            border-radius: 6px;
+            background: rgba(108, 93, 211, 0.1);
+            color: #5b4fd6;
+        }
+
+        .drill-outcome {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+
+            &.is-inline {
+                justify-content: flex-start;
+            }
+        }
+
+        .drill-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
         }
     }
 
@@ -684,7 +1017,8 @@ export default {
             padding: 14px 34px 8px;
         }
 
-        .wrong-toolbar {
+        .wrong-toolbar,
+        .drill-banner {
             flex-shrink: 0;
             margin-bottom: 6px;
         }

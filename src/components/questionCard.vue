@@ -151,7 +151,7 @@
             :practice-insight="jevInsights[activeSingleIndex] || ''"
             @toggle-answer="toggleAnswer(activeSingleIndex)"
             @toggle-fav="toggleFav(activeSingleQuestion, activeSingleIndex)"
-            @toggle-mark="toggleMark(activeSingleQuestion)"
+            @toggle-mark="toggleMark(activeSingleQuestion, activeSingleIndex)"
             @find-similar="findSimilar(activeSingleQuestion)"
             @submit-practice="val => submitPractice(activeSingleIndex, val)"
             @ask-ai="askAI(activeSingleQuestion, activeSingleIndex)" />
@@ -200,7 +200,7 @@
             :practice-insight="jevInsights[i] || ''"
             @toggle-answer="toggleAnswer(i)"
             @toggle-fav="toggleFav(item, i)"
-            @toggle-mark="toggleMark(item)"
+            @toggle-mark="toggleMark(item, i)"
             @find-similar="findSimilar(item)"
             @submit-practice="val => submitPractice(i, val)"
             @ask-ai="askAI(item, i)" />
@@ -258,6 +258,7 @@ import {
 
 export default {
   components: { QuestionItem, Operation },
+  emits: ['practice-submitted', 'practice-state-sync', 'drill-reset'],
   setup() {
     return { store: useQuestionStore(), aiStore: useAiStore() }
   },
@@ -398,6 +399,18 @@ export default {
       default: () => {
         return []
       }
+    },
+    drillRoundKey: {
+      type: String,
+      default: ''
+    },
+    drillAnswers: {
+      type: Object,
+      default: null
+    },
+    drillResults: {
+      type: Object,
+      default: null
     }
   },
   computed: {
@@ -507,6 +520,7 @@ export default {
     subjectOptions: {
       handler(newValue) {
         if (this.activePath === '/newHome/favorites') {
+          if (this.drillRoundKey) return
           switch (newValue) {
             case 'all':
               this.list = this.getMergedFavoriteList()
@@ -514,9 +528,14 @@ export default {
             case 'favorites':
               this.list = this.store.likeList
               break
+            case 'marked':
+              this.list = this.store.markList
+              break
             case 'wrong':
-              // 到期错题置顶（切入时排序一次；实时重排会打乱练习状态）
-              this.list = sortWrongByDue(this.store.wrongQuestions, this.store.userRecords)
+              // 优先沿用父组件按当前排序模式拍好的快照，避免覆盖 count/recent 排序
+              this.list = Array.isArray(this.favList)
+                ? [...this.favList]
+                : sortWrongByDue(this.store.wrongQuestions, this.store.userRecords)
               break
             default:
               return
@@ -528,6 +547,14 @@ export default {
             this.updateShowList();
           }
         }
+      }
+    },
+    drillRoundKey(newKey, oldKey) {
+      if (this.activePath !== '/newHome/favorites') return
+      if (newKey) {
+        this.applyDrillRoundState()
+      } else if (oldKey) {
+        this.exitDrillRoundView()
       }
     },
     favList: {
@@ -711,13 +738,82 @@ export default {
       this.initShowAnswers();
       this.resetPracticeClock();
 
-      const hasSession = this.restoreSession();
-      if (!hasSession) {
+      const hasSession = this.drillRoundKey ? false : this.restoreSession();
+      if (this.drillRoundKey) {
+        this.practiceMode = true;
+        this.practiceAnswers = this.drillAnswers ? { ...this.drillAnswers } : {};
+        this.practiceResults = this.drillResults ? { ...this.drillResults } : {};
+        this.$nextTick(() => {
+          this._restoringSession = false;
+          this.setupLoadMoreObserver();
+        });
+      } else if (!hasSession) {
         this.$nextTick(() => {
           this._restoringSession = false;
           this.setupLoadMoreObserver();
         });
       }
+    },
+    applyDrillRoundState() {
+      this._restoringSession = true;
+      this.searchWord = '';
+      this.onSearch = false;
+      this.answerFilter = '';
+      this.progressFilter = '';
+      this.knowledgeFilter = [];
+      this.subjectFocus = [];
+      this.practiceMode = true;
+      this.currentCardIdx = 0;
+      this.anchorId = null;
+      this.anchorSeq = 1;
+      this.restoredAnchorSeq = 0;
+      this.resumeHighlightId = null;
+      this.aiAnalyses = {};
+      this.aiLoadingMap = {};
+      this.aiCollapsedMap = {};
+      this.jevInsights = {};
+      this.list = Array.isArray(this.favList) ? [...this.favList] : [];
+      this.practiceAnswers = this.drillAnswers ? { ...this.drillAnswers } : {};
+      this.practiceResults = this.drillResults ? { ...this.drillResults } : {};
+      this.showList = [...this.list];
+      this.renderLimit = this.batchSize;
+      // 多轮刷题默认隐藏答案，让用户重新独立作答
+      this.showAnswers = this.showList.map(() => false);
+      this.resetPracticeClock();
+      setContainerScrollTop(findScrollContainer(this.$el), 0, 'auto');
+      this.$nextTick(() => {
+        this._restoringSession = false;
+        this.setupLoadMoreObserver();
+      });
+    },
+    exitDrillRoundView() {
+      this._restoringSession = true;
+      this.jevInsights = {};
+      this.aiAnalyses = {};
+      this.aiLoadingMap = {};
+      this.aiCollapsedMap = {};
+      this.list = Array.isArray(this.favList) ? [...this.favList] : [];
+      const key = this.getSessionKey();
+      const s = key ? readStorageJson(key, null) : null;
+      if (s && typeof s === 'object') {
+        const normalized = normalizePracticeState(s, this.list);
+        this.practiceAnswers = normalized.practiceAnswers;
+        this.practiceResults = normalized.practiceResults;
+        if (typeof s.practiceMode === 'boolean') this.practiceMode = s.practiceMode;
+      } else {
+        this.practiceAnswers = {};
+        this.practiceResults = {};
+      }
+      this.currentCardIdx = 0;
+      this.showList = this.buildFilteredList();
+      this.renderLimit = this.batchSize;
+      this.initShowAnswers();
+      this.resetPracticeClock();
+      this.$emit('practice-state-sync', { ...this.practiceResults });
+      this.$nextTick(() => {
+        this._restoringSession = false;
+        this.setupLoadMoreObserver();
+      });
     },
     handlePageLeave() {
       if (this._saveTimer) {
@@ -836,6 +932,8 @@ export default {
       return getSizhengSessionKey(path, lesson, type);
     },
     saveSession() {
+      // 多轮刷错题使用独立的 wrong_drill_v1 持久化，避免覆盖正常收藏夹练习会话
+      if (this.drillRoundKey) return;
       const key = this.getSessionKey();
       if (!key || !this.list.length) return;
       const container = findScrollContainer(this.$el);
@@ -914,7 +1012,7 @@ export default {
       }
     },
     debouncedSaveSession() {
-      if (this._restoringSession) return;
+      if (this._restoringSession || this.drillRoundKey) return;
       if (this._saveTimer) clearTimeout(this._saveTimer);
       this._saveTimer = setTimeout(() => {
         this._saveTimer = null;
@@ -983,6 +1081,9 @@ export default {
         this._restoringSession = false;
         this.restoreScrollPosition(s);
         this.setupLoadMoreObserver();
+        if (this.activePath === '/newHome/favorites') {
+          this.$emit('practice-state-sync', { ...this.practiceResults });
+        }
       });
       return true;
     },
@@ -1106,6 +1207,11 @@ export default {
       this.jevInsights = {};
       this.lastAnsweredId = null;
       this.saveSession();
+      if (this.drillRoundKey) {
+        this.$emit('drill-reset');
+      } else if (this.activePath === '/newHome/favorites') {
+        this.$emit('practice-state-sync', {});
+      }
       ElMessage.success('已重置本页作答状态');
     },
     saveViewedState() {
@@ -1404,6 +1510,15 @@ export default {
         ? clampTimeMs(Date.now() - this._practiceStartTs, PRACTICE_TIME_MAX_MS)
         : null;
       this.store.recordPractice(question, isCorrect, timeSpentMs);
+      this.$emit('practice-submitted', {
+        question,
+        isCorrect,
+        userAnswer: Array.isArray(userAnswer) ? [...userAnswer] : userAnswer,
+        formattedAnswer: this.practiceResults[qid].userAnswer
+      });
+      if (!this.drillRoundKey && this.activePath === '/newHome/favorites') {
+        this.$emit('practice-state-sync', { ...this.practiceResults });
+      }
       this.resetPracticeClock();
       this.saveSession();
 
@@ -1447,7 +1562,7 @@ export default {
       if (!question) return false
       return this.store.isMarked(question.id)
     },
-    toggleMark(question) {
+    toggleMark(question, i) {
       if (!question) return
       const nowMarked = this.store.toggleMark(question)
       ElMessage({
@@ -1455,6 +1570,19 @@ export default {
         type: nowMarked ? 'success' : 'info',
         duration: 1200
       })
+      if (!nowMarked && this.activePath === '/newHome/favorites' && !this.drillRoundKey) {
+        const stillVisible =
+          this.subjectOptions === 'favorites' ||
+          this.subjectOptions === 'wrong' ||
+          (this.subjectOptions === 'all' && (
+            this.store.likeList.some(q => q.id === question.id) ||
+            this.store.wrongQuestions.some(q => q.id === question.id)
+          ))
+        if (!stillVisible) {
+          if (typeof i === 'number' && i >= 0) this.showList.splice(i, 1)
+          this.list = this.list.filter(q => q.id !== question.id)
+        }
+      }
     },
     toggleFav(question, i) {
       if (!question) return
@@ -1466,11 +1594,16 @@ export default {
       })
       // If we're viewing the favorites page and the user just un-favorited an item,
       // remove it from the rendered list — but only if it's no longer present in any
-      // underlying list (it could still be a wrong question in 'all' mode).
-      if (!nowFavorite && this.activePath === '/newHome/favorites') {
+      // underlying list (it could still be a wrong/marked question in 'all' mode,
+      // or we could be viewing wrong/marked/drill rounds).
+      if (!nowFavorite && this.activePath === '/newHome/favorites' && !this.drillRoundKey) {
         const stillVisible =
-          this.subjectOptions === 'all' &&
-          this.store.wrongQuestions.some(q => q.id === question.id)
+          this.subjectOptions === 'wrong' ||
+          this.subjectOptions === 'marked' ||
+          (this.subjectOptions === 'all' && (
+            this.store.wrongQuestions.some(q => q.id === question.id) ||
+            this.store.markList.some(q => q.id === question.id)
+          ))
         if (!stillVisible) {
           this.showList.splice(i, 1)
           this.list = this.list.filter(q => q.id !== question.id)
@@ -1479,7 +1612,7 @@ export default {
     },
     getMergedFavoriteList() {
       const unique = new Map();
-      [...this.store.likeList, ...this.store.wrongQuestions].forEach(item => {
+      [...this.store.likeList, ...this.store.wrongQuestions, ...this.store.markList].forEach(item => {
         unique.set(item.id, item);
       });
       return Array.from(unique.values());
