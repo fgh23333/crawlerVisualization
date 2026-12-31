@@ -290,6 +290,10 @@ html.dark {
       border-color: #C7C9D4;
     }
 
+    #topBar .paperTitle .paper-spec {
+      color: #9A9CB0;
+    }
+
     .top-controls .exam-timer {
       background: #2A2A3E;
       color: #A78BFA;
@@ -408,6 +412,11 @@ html.dark {
 
       .score-rate {
         color: #C7C9D4;
+      }
+
+      .score-scaled.score-paper-scale {
+        color: #C7C9D4;
+        .score-scale-note { color: #9A9CB0; }
       }
 
       .score-meta {

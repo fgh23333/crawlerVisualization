@@ -301,3 +301,96 @@ describe('weightedSample 自备题池加权抽样', () => {
     expect(ratio).toBeLessThan(0.80)
   })
 })
+
+// 新老题配比（issue #33）：马原随机练习按约 40% 新题 + 60% 老题配比，卷面新题在前、老题在后
+describe('quizGenerator 新老题配比（newRatio）', () => {
+  // 独立题池：每种题型 100 题，前 40 题 collectedAt 新日期（新题）、后 60 题老日期（老题）
+  const ratioBank = {}
+  for (const type of ['singleChoice', 'multipleChoice', 'fillingBlank', 'rightWrong']) {
+    ratioBank[type] = Array.from({ length: 100 }, (_, i) => ({
+      id: `r_${type}_${i}`,
+      questionStem: `配比题${i}`,
+      option: ['A', 'B', 'C', 'D'],
+      answer: 'A',
+      appearCount: 1,
+      collectedAt: i < 40 ? '2026-12-21' : '2026-06-01',
+    }))
+  }
+  const ratioFetch = vi.fn(async (input) => {
+    const m = /\/rewrite\/Marx_(\w+)\.json/.exec(String(input))
+    if (m && ratioBank[m[1]]) return { ok: true, json: async () => ratioBank[m[1]] }
+    return { ok: false, status: 404, json: async () => ({}) }
+  })
+
+  beforeEach(() => {
+    localStorage.clear()
+    vi.stubGlobal('fetch', ratioFetch)
+  })
+
+  it('newRatio=0.4：新题约占 40%，且同一题型内新题排在前、老题排在后', async () => {
+    const quiz = await generateQuiz(
+      'Marx',
+      { single: 35, multiple: 20, blank: 10, trueFalse: 15 },
+      { newRatio: 0.4 }
+    )
+    const isNewQ = q => q.collectedAt === '2026-12-21'
+    expect(quiz).toHaveLength(80)
+
+    // 各题型新题数 = round(题量 × 0.4)：35→14、20→8、15→6、10→4
+    const byType = type => quiz.filter(q => q.id.startsWith(`r_${type}_`))
+    expect(byType('singleChoice').filter(isNewQ)).toHaveLength(14)
+    expect(byType('multipleChoice').filter(isNewQ)).toHaveLength(8)
+    expect(byType('rightWrong').filter(isNewQ)).toHaveLength(6)
+    expect(byType('fillingBlank').filter(isNewQ)).toHaveLength(4)
+    expect(quiz.filter(isNewQ)).toHaveLength(32)
+
+    // 每种题型内部新题在前
+    for (const type of ['singleChoice', 'multipleChoice', 'rightWrong', 'fillingBlank']) {
+      const seg = byType(type)
+      const firstOld = seg.findIndex(q => !isNewQ(q))
+      const lastNew = seg.map((q, i) => (isNewQ(q) ? i : -1)).reduce((m, i) => Math.max(m, i), -1)
+      expect(lastNew).toBeLessThan(firstOld)
+    }
+    // 题型顺序：单选 → 多选 → 判断 → 填空
+    const prefix = quiz.map(q => q.id.split('_')[1])
+    const order = ['singleChoice', 'multipleChoice', 'rightWrong', 'fillingBlank']
+    let cursor = 0
+    for (const t of order) {
+      const len = quiz.filter(q => q.id.startsWith(`r_${t}_`)).length
+      expect(prefix.slice(cursor, cursor + len).every(p => p === t)).toBe(true)
+      cursor += len
+    }
+  })
+
+  it('新题池不足时自动缩减新题、补足老题，仍凑满目标题量', async () => {
+    // 单选新题仅 5 题，目标 14 → 实际 5，老题补 30
+    const scarce = {
+      ...ratioBank,
+      singleChoice: ratioBank.singleChoice.map((q, i) => ({
+        ...q,
+        collectedAt: i < 5 ? '2026-12-21' : '2026-06-01',
+      })),
+    }
+    vi.stubGlobal('fetch', vi.fn(async (input) => {
+      const m = /\/rewrite\/Marx_(\w+)\.json/.exec(String(input))
+      if (m && scarce[m[1]]) return { ok: true, json: async () => scarce[m[1]] }
+      return { ok: false, status: 404, json: async () => ({}) }
+    }))
+    const quiz = await generateQuiz('Marx', { single: 35, multiple: 0, blank: 0, trueFalse: 0 }, { newRatio: 0.4 })
+    expect(quiz).toHaveLength(35)
+    expect(quiz.filter(q => q.collectedAt === '2026-12-21')).toHaveLength(5)
+  })
+
+  it('不传 newRatio 时行为不变（无新老配比约束）', async () => {
+    const quiz = await generateQuiz('Marx', { single: 35, multiple: 0, blank: 0, trueFalse: 0 }, { weighted: false })
+    expect(quiz).toHaveLength(35)
+    // 均匀抽样下不保证 14 新题，但全部来自同一个池（100 题）
+    expect(new Set(quiz.map(q => q.id)).size).toBe(35)
+  })
+
+  it('newRatio 与 weighted:false（均匀模式）兼容：仍保持配比', async () => {
+    const quiz = await generateQuiz('Marx', { single: 35, multiple: 0, blank: 0, trueFalse: 0 }, { weighted: false, newRatio: 0.4 })
+    expect(quiz).toHaveLength(35)
+    expect(quiz.filter(q => q.collectedAt === '2026-12-21')).toHaveLength(14)
+  })
+})

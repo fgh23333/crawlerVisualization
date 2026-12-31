@@ -26,7 +26,8 @@ import { resolveTheme, setTheme } from './theme'
 import { ZOOM_GEARS, getStoredZoom, setZoom } from './uiPrefs'
 
 export const EXAM_PAPER_COUNTS = {
-  Marx: 8,
+  // 马原已切换新版 80 题卷（35 单选 + 20 多选 + 15 判断 + 10 填空，满分 40），按题库可组 7 套
+  Marx: 7,
   XiIntro: 8,
   CMH: 14,
   Political: 11,
