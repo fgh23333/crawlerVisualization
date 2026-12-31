@@ -207,7 +207,7 @@ describe('WebMCP 7 个业务工具 execute 行为', () => {
     expect(data.subjects.find((s) => s.code === 'Marx')).toEqual({
       code: 'Marx',
       label: '马原',
-      examPaperCount: 8,
+      examPaperCount: 7,
     })
     expect(data.extraTracks.map((t) => t.code)).toEqual(['ncre3', 'computerQuestion'])
     expect(data.currentRoute).toBe('/newHome/favorites')

@@ -9,6 +9,10 @@
                     <span class="score-total">/ {{ length }}</span>
                 </div>
                 <div class="score-rate">正确率 {{ accuracyPct }}%</div>
+                <div v-if="paperScale" class="score-scaled score-paper-scale">
+                    卷面成绩 <strong>{{ paperScore }}</strong> / {{ paperScale.total }} 分
+                    <span class="score-scale-note">（每题 {{ paperScale.perQuestion }} 分）</span>
+                </div>
                 <div class="score-scaled">
                     折算成绩 <strong>{{ scaledScore }}</strong> / {{ fullScore }} 分
                     <el-radio-group v-model="fullScore" size="small" class="full-score-select" @change="onFullScoreChange">
@@ -42,6 +46,7 @@
 import { useQuestionStore } from '@/stores/question'
 import { ElMessageBox } from 'element-plus'
 import { FULL_SCORE_OPTIONS, getStoredFullScore, setStoredFullScore, scaleScore } from '@/utils/scoreScale'
+import { pointsOnPaper } from '@/utils/marxPaper'
 
 export default {
     setup() {
@@ -67,6 +72,11 @@ export default {
         allowRedraw: {
             type: Boolean,
             default: false
+        },
+        // 卷面满分制（如马原新版 80 题卷 { perQuestion: 0.5, total: 40 }），null 表示不展示卷面分
+        paperScale: {
+            type: Object,
+            default: null
         }
     },
     data() {
@@ -112,6 +122,11 @@ export default {
         },
         scaledScore() {
             const v = scaleScore(this.store.score, this.length, this.fullScore);
+            return v === null ? '—' : v;
+        },
+        // 卷面分：马原新版 80 题卷按 0.5 分/题计分（满分 40）
+        paperScore() {
+            const v = pointsOnPaper(this.store.score, this.paperScale);
             return v === null ? '—' : v;
         },
         formattedDuration() {
@@ -286,6 +301,12 @@ export default {
                 font-size: 14px;
                 strong { font-size: 18px; color: #6C5DD3; }
                 .full-score-select { margin-left: 10px; vertical-align: middle; }
+
+                &.score-paper-scale {
+                    color: #5A5E70;
+                    font-weight: 600;
+                    .score-scale-note { font-size: 12px; font-weight: 400; color: #8F95B2; margin-left: 2px; }
+                }
             }
 
             .score-rate {

@@ -90,7 +90,8 @@ export default {
             subjectList: {
                 'Marx': {
                     name: '马克思主义基本原理',
-                    num: 8
+                    // 新版马原卷 80 题规格（35/20/15/10），按当前题库可组 7 套
+                    num: 7
                 },
                 'XiIntro': {
                     name: '习近平新时代中国特色社会主义思想概论',

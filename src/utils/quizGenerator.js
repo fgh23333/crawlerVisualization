@@ -1,5 +1,6 @@
 import { masteryOf, masteryWeightMultiplier } from './mastery'
 import { SUBJECT_CODES, SUBJECT_LABELS } from './statsAggregate'
+import { isNewQuestion } from './marxPaper'
 
 export const RANDOM_SUBJECTS_KEY = 'qb_random_subjects'
 const SUBJECT_SET = new Set(SUBJECT_CODES)
@@ -151,15 +152,35 @@ const randomPick = async (subject, type, count, quizOptions, records) => {
 
         if (questions.length === 0) return [];
 
-        // 均匀模式（显式 weighted === false）：原 Fisher-Yates 行为
-        if (quizOptions && quizOptions.weighted === false) {
-            const shuffled = shuffle([...questions]);
-            if (count >= questions.length) return shuffled;
-            return shuffled.slice(0, count);
+        const weighted = !(quizOptions && quizOptions.weighted === false);
+        const pickFrom = (pool, n) => {
+            if (n <= 0) return [];
+            if (!weighted) {
+                const shuffled = shuffle([...pool]);
+                return n >= pool.length ? shuffled : shuffled.slice(0, n);
+            }
+            return weightedPick(pool, n, records);
+        };
+
+        // 新老题配比模式（issue #33）：按 newRatio 拆分新题 / 老题两个题池各自抽样，
+        // 卷面顺序新题在前、老题在后（各题型内部均遵循 40% 新题 + 60% 老题）
+        const newRatio = quizOptions && Number.isFinite(quizOptions.newRatio)
+            ? Math.min(1, Math.max(0, quizOptions.newRatio)) : null;
+        if (newRatio !== null) {
+            const fresh = questions.filter(isNewQuestion);
+            const legacy = questions.filter(q => !isNewQuestion(q));
+            if (fresh.length > 0 && legacy.length > 0) {
+                let takeNew = Math.min(fresh.length, Math.round(count * newRatio));
+                let takeLegacy = count - takeNew;
+                if (takeLegacy > legacy.length) {
+                    takeLegacy = legacy.length;
+                    takeNew = Math.min(fresh.length, count - takeLegacy);
+                }
+                return [...pickFrom(fresh, takeNew), ...pickFrom(legacy, takeLegacy)];
+            }
         }
 
-        // 默认：按官方抽题权重加权（叠加载入的 records 个性化乘子）
-        return weightedPick(questions, count, records);
+        return pickFrom(questions, count);
     } catch (error) {
         console.error(`Failed to load questions for ${subject} ${type}:`, error);
         return [];
@@ -170,6 +191,8 @@ const randomPick = async (subject, type, count, quizOptions, records) => {
  * @param {string|string[]} subject 科目名、'all' 或自定义科目编码数组
  * @param {object} options 题量 { single, multiple, blank, trueFalse }
  * @param {object} [quizOptions] { weighted: boolean }，默认 true（加权）；false 切均匀
+ *   可选 newRatio (0~1)：新老题配比（如马原 0.4 ≈ 40% 新题 + 60% 老题），
+ *   新题取自 collectedAt 晚于老库回填日期的题池，卷面新题在前、老题在后
  * @param {object|null} [records] 用户学习记录 userRecords（题 id → 记录），
  *   仅加权分支使用：掌握度低的题加权；传 null / 不传 = 新用户基线行为
  */

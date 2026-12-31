@@ -11,6 +11,7 @@
                     <span v-if="isRandomMode">随机练习</span>
                     <template v-else>
                         <span>{{ lesson }} - 试卷 {{ seq }}</span>
+                        <span v-if="paperScale" class="paper-spec">{{ paperSpecText }}</span>
                     </template>
                 </div>
             </template>
@@ -120,6 +121,7 @@
                     <examRecord @examStatus="disableOpts" @jump="jumpToExamQuestion" @redraw="refreshRandomQuiz"
                         :activeIndex="singleViewMode ? activeSingleIndex : -1"
                         :autoSave="autoSave" :durationSeconds="timerSeconds" :allowRedraw="isRandomMode"
+                        :paperScale="paperScale"
                         :key="$route.fullPath + ':' + examRenderSeq"></examRecord>
                 </div>
             </el-col>
@@ -136,6 +138,7 @@ import examRecord from '@/components/examRecord.vue';
 import topBar from '@/components/topBar.vue';
 import { useQuestionStore } from '@/stores/question'
 import { loadExamPaper } from '@/utils/loadJson'
+import { loadMarxPapers, MARX_PAPER_STRUCTURE, MARX_PAPER_TOTAL, MARX_PAPER_SCALE, MARX_NEW_RATIO } from '@/utils/marxPaper'
 import { loadExamSnapshot, clearExamSnapshot, matchesSnapshot, countAnswered } from '@/utils/examSnapshot'
 import { SUBJECT_CODES, SUBJECT_LABELS, formatShanghaiTime } from '@/utils/statsAggregate'
 import {
@@ -161,7 +164,8 @@ export default {
             subjectList: {
                 'Marx': {
                     name: '马克思主义基本原理',
-                    num: 8
+                    // 新版马原卷 80 题规格（issue #33）：由题库动态组卷，实际套数见 loadMarxPapers
+                    num: 7
                 },
                 'XiIntro': {
                     name: '习近平新时代中国特色社会主义思想概论',
@@ -263,6 +267,19 @@ export default {
             if (!this.questionList.length) return '0%';
             return ((this.activeSingleIndex + 1) / this.questionList.length * 100).toFixed(1) + '%';
         },
+        // 卷面满分制（issue #33）：新版马原 80 题卷每题 0.5 分、满分 40 分，
+        // 顺序练习的马原卷与随机练习仅选马原一科时生效；其余路线保持按题量折算分制
+        paperScale() {
+            const isMarxPaper = this.isRandomMode
+                ? (this.activeSubjects.length === 1 && this.activeSubjects[0] === 'Marx')
+                : this.$route.params.lesson === 'Marx';
+            // 旧版快照恢复的 60 题马原卷不套用新版分制
+            return isMarxPaper && this.questionList.length === MARX_PAPER_TOTAL ? MARX_PAPER_SCALE : null;
+        },
+        paperSpecText() {
+            if (!this.paperScale) return '';
+            return `（${MARX_PAPER_TOTAL} 题 · 每题 ${MARX_PAPER_SCALE.perQuestion} 分 · 满分 ${MARX_PAPER_SCALE.total} 分）`;
+        },
         formattedTime() {
             const h = Math.floor(this.timerSeconds / 3600);
             const m = Math.floor((this.timerSeconds % 3600) / 60);
@@ -298,6 +315,17 @@ export default {
         async getQuestion(lesson, id) {
             const paperId = id || this.$route.params.id;
             try {
+                // 马原顺序练习：题库已变更为新版 80 题卷（issue #33），由题库即时按
+                // 35 单选 + 20 多选 + 15 判断 + 10 填空、新老题约 4:6 的规格组卷
+                if (lesson === 'Marx') {
+                    const papers = Array.isArray(this._marxPapers) && this._marxPapers.length > 0
+                        ? this._marxPapers
+                        : await loadMarxPapers();
+                    this._marxPapers = papers;
+                    const idx = Math.max(0, Math.min(papers.length - 1, (parseInt(paperId, 10) || 1) - 1));
+                    this.store.loadQuestionBank(papers[idx] || []);
+                    return;
+                }
                 const data = await loadExamPaper(lesson, paperId)
                 this.store.loadQuestionBank(data)
             } catch (e) {
@@ -307,6 +335,16 @@ export default {
         },
         goBack() {
             this.$router.go(-1)
+        },
+        // 顺序练习各科套卷数：马原改用新版 80 题规格，套数随题库动态计算
+        // （题库加载后可组出的 80 题卷数），未加载时按 subjectList.num 占位
+        paperCountOf(lesson) {
+            if (lesson === 'Marx') {
+                const papers = this._marxPapers;
+                if (Array.isArray(papers) && papers.length > 0) return papers.length;
+            }
+            const subjectMeta = this.subjectList[lesson];
+            return subjectMeta ? subjectMeta.num : 0;
         },
         disableOpts(status) {
             this.examStatus = status
@@ -383,11 +421,23 @@ export default {
                 return;
             }
             const target = list.length === SUBJECT_CODES.length ? 'all' : list;
+            const isMarxOnly = list.length === 1 && list[0] === 'Marx';
             const isLargeSet = list.some(s => this.newSubject.includes(s));
-            const counts = isLargeSet
-                ? { single: 20, multiple: 15, blank: 10, trueFalse: 15 }
-                : { single: 15, multiple: 15, blank: 5, trueFalse: 15 };
-            await this.store.generateQuizAction([target, counts, { weighted: this.weighted }]);
+            const counts = isMarxOnly
+                // 马原模拟卷新版 80 题规格（issue #33）：35 单选 + 20 多选 + 15 判断 + 10 填空
+                ? {
+                    single: MARX_PAPER_STRUCTURE.singleChoice,
+                    multiple: MARX_PAPER_STRUCTURE.multipleChoice,
+                    trueFalse: MARX_PAPER_STRUCTURE.rightWrong,
+                    blank: MARX_PAPER_STRUCTURE.fillingBlank
+                }
+                : isLargeSet
+                    ? { single: 20, multiple: 15, blank: 10, trueFalse: 15 }
+                    : { single: 15, multiple: 15, blank: 5, trueFalse: 15 };
+            // 马原单科随机组卷按约 40% 新题 + 60% 老题配比（新题排在题型内前面）
+            const quizOptions = { weighted: this.weighted };
+            if (isMarxOnly) quizOptions.newRatio = MARX_NEW_RATIO;
+            await this.store.generateQuizAction([target, counts, quizOptions]);
         },
         onWeightedChange(val) {
             localStorage.setItem('qb_weighted_quiz', val ? '1' : '0');
@@ -539,9 +589,13 @@ export default {
             // Initialize paper options for sequential mode
             this.paperOptions = [];
             if (!isRandom) {
+                if (lesson === 'Marx' && !(Array.isArray(this._marxPapers) && this._marxPapers.length > 0)) {
+                    try { this._marxPapers = await loadMarxPapers(); } catch (e) { console.error(e); this._marxPapers = []; }
+                    if (initSeq !== this._initSeq) return;
+                }
                 const subjectMeta = this.subjectList[lesson];
                 if (subjectMeta) {
-                    for (let i = 0; i < subjectMeta.num; i++) {
+                    for (let i = 0; i < this.paperCountOf(lesson); i++) {
                         this.paperOptions.push({
                             value: i + 1,
                             label: '试卷' + (i + 1)
@@ -918,6 +972,13 @@ export default {
         text-overflow: ellipsis;
         padding: 0 10px;
         font-weight: 600;
+
+        .paper-spec {
+            margin-left: 6px;
+            font-size: 12px;
+            font-weight: 500;
+            color: #8F95B2;
+        }
     }
 
     // 顶栏随控件换行自适应，平板/窄屏不被 60px 固定行高裁切
